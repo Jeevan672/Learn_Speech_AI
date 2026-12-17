@@ -1,0 +1,262 @@
+"""Tests for static textbook website builder (scripts/build_site.py)."""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+import sys
+from pathlib import Path
+
+from bs4 import BeautifulSoup
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_build_site():
+    spec = importlib.util.spec_from_file_location("build_site", ROOT / "scripts" / "build_site.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["build_site"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> None:
+    mod = _load_build_site()
+    out_dir = tmp_path / "site"
+    mod.build_site(out_dir=out_dir, execute_notebooks=False)
+
+    expected_pages = [
+        "index.html",
+        "references.html",
+        "progress.html",
+        "chapters/chapter-01.html",
+        "chapters/chapter-02.html",
+        "chapters/chapter-03.html",
+        "chapters/chapter-04.html",
+        "chapters/chapter-05.html",
+        "chapters/chapter-06.html",
+        "chapters/chapter-07.html",
+        "chapters/chapter-08.html",
+        "chapters/chapter-09.html",
+        "chapters/chapter-10.html",
+        "chapters/chapter-11.html",
+        "chapters/chapter-12.html",
+        "chapters/chapter-13.html",
+        "chapters/chapter-14.html",
+        "chapters/chapter-15.html",
+        "chapters/chapter-16.html",
+        "chapters/chapter-17.html",
+        "chapters/chapter-18.html",
+        "chapters/chapter-19.html",
+        "chapters/chapter-20.html",
+        "chapters/chapter-21.html",
+        "chapters/chapter-22.html",
+        "chapters/chapter-23.html",
+        "part-05-indic.html",
+        "chapter-19-report-template.html",
+        "recipes.html",
+        "notebooks/phase-01.html",
+        "notebooks/phase-02.html",
+        "notebooks/phase-03.html",
+        "notebooks/phase-04.html",
+        "notebooks/phase-05.html",
+        "notebooks/phase-06.html",
+        "diagrams-view/00-curriculum-roadmap.html",
+        "diagrams-view/p1-dsp-feature-pipeline.html",
+        "diagrams-view/01-wav2vec2-hubert.html",
+        "diagrams-view/02-whisper.html",
+        "diagrams-view/03-conformer.html",
+        "diagrams-view/04-rnnt.html",
+        "diagrams-view/05-tacotron2.html",
+        "diagrams-view/06-fastspeech2.html",
+        "diagrams-view/07-vits.html",
+        "diagrams-view/08-hifigan.html",
+        "diagrams-view/09-tdt.html",
+        "diagrams-view/10-cosyvoice-maskgct.html",
+        "diagrams-view/11-moshi-mimi.html",
+        "diagrams/00-curriculum-roadmap.html",
+        "diagrams/p1-dsp-feature-pipeline.html",
+        "diagrams/01-wav2vec2-hubert.html",
+        "diagrams/02-whisper.html",
+        "diagrams/03-conformer.html",
+        "diagrams/04-rnnt.html",
+        "diagrams/05-tacotron2.html",
+        "diagrams/06-fastspeech2.html",
+        "diagrams/07-vits.html",
+        "diagrams/08-hifigan.html",
+        "diagrams/09-tdt.html",
+        "diagrams/10-cosyvoice-maskgct.html",
+        "diagrams/11-moshi-mimi.html",
+        "search-index.json",
+        "search-index.js",
+    ]
+    for rel in expected_pages:
+        assert (out_dir / rel).is_file(), f"Missing generated page: {rel}"
+
+    # Verify interactive textbook components, populated sidebar navigation, and zero leaked placeholders
+    ch1 = (out_dir / "chapters" / "chapter-01.html").read_text(encoding="utf-8")
+    assert "data-w1-action=" in ch1
+    assert "Sections 3, 4, and 5" in ch1
+    assert 'class="quiz-answer"' in ch1
+    assert "chapters/chapter-02.html" in ch1
+    assert "chapters/chapter-09.html" in ch1
+    assert "diagrams-view/00-curriculum-roadmap.html" in ch1
+    assert "diagrams-view/04-rnnt.html" in ch1
+    assert "ZZZ" not in ch1
+
+    ch2 = (out_dir / "chapters" / "chapter-02.html").read_text(encoding="utf-8")
+    assert "w2-hz-slider" in ch2
+    assert "( rfft )" not in ch2
+    assert "ZZZ" not in ch2
+
+    ch4 = (out_dir / "chapters" / "chapter-04.html").read_text(encoding="utf-8")
+    assert "&lt;blank&gt;" in ch4
+    ch4_soup = BeautifulSoup(ch4, "html.parser")
+    toc_links = ch4_soup.select(".toc-links a")
+    assert any("<blank>" in a.get_text() for a in toc_links)
+    assert ch4_soup.find("blank") is None
+
+    ch9 = (out_dir / "chapters" / "chapter-09.html").read_text(encoding="utf-8")
+    assert 'class="editorial-fig"' in ch9
+    assert 'class="quiz-answer"' in ch9
+    assert "ZZZ" not in ch9
+
+    ch13 = (out_dir / "chapters" / "chapter-13.html").read_text(encoding="utf-8")
+    assert 'class="editorial-fig"' in ch13
+    assert "diagrams-view/07-vits.html" in ch13
+    assert "ZZZ" not in ch13
+
+    ch10 = (out_dir / "chapters" / "chapter-10.html").read_text(encoding="utf-8")
+    assert "<code>$25</code>" in ch10
+    assert "<code>$5</code>" in ch10
+    assert "ZZZINLINECODE" not in ch10
+    ch10_soup = BeautifulSoup(ch10, "html.parser")
+    row_5 = next(tr for tr in ch10_soup.select("table tr") if "$5" in tr.get_text())
+    assert len(row_5.find_all("td")) == 3
+
+    for n in range(4, 24):
+        ch_p_txt = (out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8")
+        assert 'class="editorial-fig"' in ch_p_txt
+        assert "ZZZ" not in ch_p_txt
+        assert "$$" not in ch_p_txt
+        assert "&amp;lt;" not in ch_p_txt and "&amp;gt;" not in ch_p_txt, f"Double-escaped entities in Ch {n}"
+        assert not any(0x0B80 <= ord(ch) <= 0x0BFF for ch in ch_p_txt), f"Unexpected Tamil codepoint in Ch {n}"
+        ch_p_soup = BeautifulSoup(ch_p_txt, "html.parser")
+        assert len(ch_p_soup.select(".quiz-item")) == 10, f"Chapter {n} expected 10 quiz items"
+        assert len(ch_p_soup.select("table")) >= 1, f"Chapter {n} expected at least 1 table"
+        assert len(ch_p_soup.select("details.quiz-answer")) >= 11, f"Chapter {n} expected quiz + derivation details"
+        for tr in ch_p_soup.select("table tr"):
+            ths = tr.find_all("th")
+            if ths:
+                expected_cols = len(ths)
+            tds = tr.find_all("td")
+            if tds:
+                assert len(tds) == expected_cols, f"Truncated table row in Chapter {n}: {tr.get_text()[:80]}"
+        for details in ch_p_soup.select("details.quiz-answer"):
+            body = details.select_one(".quiz-answer-body")
+            assert body is not None, f"Missing .quiz-answer-body in Chapter {n}"
+            assert "`" not in body.get_text(), f"Stray backtick inside raw HTML in Chapter {n}"
+        prose_clone = BeautifulSoup(ch_p_txt, "html.parser")
+        for tag in prose_clone(["code", "pre", "script", "style", "svg"]):
+            tag.decompose()
+        non_math = re.sub(r"\\\(.*?\\\)|\\\[.*?\\\]", "", prose_clone.get_text(), flags=re.DOTALL)
+        unrendered = re.findall(r"[^\s]*(?:\$[^0-9\s]|\\(?:nabla|sigma|theta|mathcal|frac|lVert|rVert|text\{))[^\s]*", non_math)
+        assert not unrendered, f"Unrendered LaTeX outside math delimiters in Ch {n}: {unrendered[:5]}"
+    assert "Upcoming Parts" not in ch1
+    p5_html = (out_dir / "part-05-indic.html").read_text(encoding="utf-8")
+    assert 'class="editorial-fig"' in p5_html
+    assert "ZZZ" not in p5_html
+
+    # Verify display-math inside <ol> preserves numbered list items in Chapter 11 & Chapter 16
+    ch11_soup = BeautifulSoup((out_dir / "chapters" / "chapter-11.html").read_text(encoding="utf-8"), "html.parser")
+    taco_ols = [ol for ol in ch11_soup.select("ol") if "Always-On" in ol.get_text()]
+    assert len(taco_ols) == 1
+    assert len(taco_ols[0].find_all("li", recursive=False)) == 3
+    assert "three fatal production weaknesses" in ch11_soup.get_text()
+
+    ch16_soup = BeautifulSoup((out_dir / "chapters" / "chapter-16.html").read_text(encoding="utf-8"), "html.parser")
+    formal_details = next(d for d in ch16_soup.select("details.quiz-answer") if "Normalized Laplacian" in d.get_text())
+    assert formal_details.select_one(".quiz-answer-body") is not None
+    formal_ols = formal_details.select("ol")
+    assert len(formal_ols) == 1
+    assert len(formal_ols[0].find_all("li", recursive=False)) == 3
+
+    ch18_txt = (out_dir / "chapters" / "chapter-18.html").read_text(encoding="utf-8")
+    assert "fused INT8 GEMM kernels" in ch18_txt
+    assert "mathbb{Z}_8" not in ch18_txt
+
+    css = (out_dir / "assets" / "textbook.css").read_text(encoding="utf-8")
+    assert ".highlight .k" in css
+    assert '[data-theme="dark"] .highlight' in css
+    assert ".shell, .shell.no-toc { grid-template-columns: minmax(0, 1fr); }" in css
+    assert ".table-wrap" in css
+    assert ".ef-accent-fill" in css
+    assert "<style>" not in ch1
+
+    js = (out_dir / "assets" / "textbook.js").read_text(encoding="utf-8")
+    assert "themeRedraws" in js
+    assert "escHtml" in js
+    assert "syncDiagramFrames" in js
+
+    search_txt = (out_dir / "search-index.json").read_text(encoding="utf-8")
+    assert "<blank>" in search_txt
+    assert "&lt;blank&gt;" not in search_txt
+
+    nb6_txt = (out_dir / "notebooks" / "phase-06.html").read_text(encoding="utf-8")
+    assert "`$S^3$`" not in nb6_txt
+    assert "$S^3$" not in nb6_txt
+    expected_widgets = {
+        3: "w3-thresh-slider",
+        4: "w4-seq-input",
+        5: "w5-attn-matrix",
+        7: "w7-po-slider",
+        9: "w9-rnnt-grid",
+        11: "w11-dc-slider",
+        13: "w13-grid-wrap",
+        14: "w14-steps-slider",
+        18: "w18-outlier-slider",
+    }
+    for ch_num, dom_id in expected_widgets.items():
+        ch_html = (out_dir / "chapters" / f"chapter-{ch_num:02d}.html").read_text(encoding="utf-8")
+        assert dom_id in ch_html, f"Chapter {ch_num} missing interactive widget #{dom_id}"
+        assert 'class="dsp-lab-card"' in ch_html
+        assert dom_id in js, f"textbook.js missing initializer for #{dom_id}"
+
+    ch20_txt = (out_dir / "chapters" / "chapter-20.html").read_text(encoding="utf-8")
+    assert "chapters/chapter-21.html" in ch20_txt
+
+    recipes_html = (out_dir / "recipes.html").read_text(encoding="utf-8")
+    assert "01_whisper_lora_fleurs_indic.html" in recipes_html
+    for slug in [
+        "recipes___common",
+        "recipes__01_whisper_lora_fleurs_indic",
+        "recipes__02_xlsr_ctc_indic",
+        "recipes__03_tts_acoustic_vocoder_check",
+        "src__speech_ai__phase6_frontier__tdt",
+        "src__speech_ai__phase6_frontier__semantic_tts",
+        "src__speech_ai__phase6_frontier__full_duplex",
+        "labs__part_06__chapter_21_tdt",
+        "labs__part_06__chapter_22_semantic_tts",
+        "labs__part_06__chapter_23_full_duplex",
+    ]:
+        assert (out_dir / "code" / f"{slug}.html").exists(), f"Missing recipe/frontier code page {slug}.html"
+
+    # Verify every internal link, iframe, stylesheet, and local script resolves cleanly
+    for html_file in sorted(out_dir.rglob("*.html")):
+        if html_file.parent.name == "diagrams":
+            continue
+        soup = BeautifulSoup(html_file.read_text(encoding="utf-8"), "html.parser")
+        for tag, attr in [("a", "href"), ("iframe", "src"), ("link", "href"), ("script", "src")]:
+            for el in soup.find_all(tag):
+                val = el.get(attr)
+                if not val or val.startswith(("http://", "https://", "mailto:", "#", "data:")):
+                    continue
+                target_path, _, anchor = val.partition("#")
+                resolved = (html_file.parent / target_path).resolve()
+                assert resolved.exists(), f"{html_file.relative_to(out_dir)}: broken {tag}[{attr}]={val}"
+                if anchor and resolved.suffix == ".html":
+                    target_soup = BeautifulSoup(resolved.read_text(encoding="utf-8"), "html.parser")
+                    assert target_soup.find(id=anchor) is not None, (
+                        f"{html_file.relative_to(out_dir)}: missing anchor #{anchor} in {target_path}"
+                    )

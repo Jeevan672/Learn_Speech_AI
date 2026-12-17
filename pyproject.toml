@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "learn-speech-ai"
+version = "0.1.0"
+description = "Speech AI From Scratch: an open engineering textbook covering DSP, ASR, TTS, production serving, and Indian-language systems with verified primary references."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.26,<3.0",
+    "scipy>=1.13",
+    "librosa>=0.10.2",
+    "soundfile>=0.12.1",
+    "torch>=2.4",
+    "torchaudio>=2.4",
+    "matplotlib>=3.9",
+    "typer>=0.12",
+    "rich>=13.7",
+    "pydantic>=2.7",
+    "httpx>=0.27",
+    "jupyterlab>=4.2",
+    "ipykernel>=6.29",
+]
+
+[project.optional-dependencies]
+asr = [
+    "transformers>=4.46",
+    "datasets>=4.0",
+    "accelerate>=1.0",
+    "jiwer>=3.0",
+    "sentencepiece>=0.2",
+    "huggingface-hub>=0.26",
+    "openai-whisper>=20240930",
+]
+tts = [
+    "einops>=0.8",
+    "espnet-g2p-en>=0.1",
+    "phonemizer>=3.2",
+]
+indic = [
+    "indic-nlp-library>=0.92",
+]
+prod = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "websockets>=13.0",
+    "gradio>=5.0",
+    "onnxruntime>=1.19",
+    "pytest-asyncio>=0.24",
+]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.7",
+    "nbformat>=5.10",
+    "nbconvert>=7.16",
+]
+all = [
+    "learn-speech-ai[asr,tts,indic,prod,dev]",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/speech_ai"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

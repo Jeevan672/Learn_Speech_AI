@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Part I Audio DSP &amp; Feature Pipeline</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:       #f5f5f5;
+      --color-ink:         #2d3142;
+      --color-muted:       #4f5d75;
+      --color-soft:        #5a6580;
+      --color-rule:        rgba(45,49,66,0.12);
+      --color-accent:      #bf4520;
+      --color-accent-tint: rgba(191,69,32,0.08);
+      --color-link:        #2e5aa8;
+      --font-sans:  'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:  'Geist Mono', ui-monospace, Menlo, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      padding: 3rem 2rem;
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.6rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.75rem, 3vw + 0.75rem, 2.35rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      margin-bottom: 0.5rem;
+    }
+    .subtitle {
+      font-size: 0.95rem;
+      line-height: 1.55;
+      color: var(--color-muted);
+      max-width: 68ch;
+    }
+
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1184px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 0.9fr;
+      gap: 1rem;
+      margin-top: 1.75rem;
+    }
+    @media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
+    .card {
+      background: #ffffff;
+      border-radius: 6px;
+      border: 1px solid var(--color-rule);
+      padding: 1.25rem;
+    }
+    .card-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.625rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--color-soft);
+      margin-bottom: 0.5rem;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.875rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(45,49,66,0.08);
+    }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.ink { background: var(--color-ink); }
+    .card-dot.coral { background: var(--color-accent); }
+    .card-dot.link { background: var(--color-link); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; color: var(--color-ink); }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.55; }
+    .card li { margin-bottom: 0.35rem; padding-left: 0.9rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(45,49,66,0.28); font-size: 0.75rem; }
+
+    .footer {
+      margin-top: 1.75rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--color-rule);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--color-soft);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <p class="header-eyebrow">Architecture · Part I Signal Processing</p>
+      <h1>Waveform to Log-Mel Spectrograms &amp; MFCC Features</h1>
+      <p class="subtitle">End-to-end physical and spectral transformation implemented from scratch in speech_ai.phase1_dsp and parity-tested against NumPy, SciPy, and librosa.</p>
+    </header>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1184 460" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="p1-dsp-title p1-dsp-desc">
+        <title id="p1-dsp-title">Part I Audio DSP and Feature Pipeline</title>
+        <desc id="p1-dsp-desc">Two-tier signal pipeline moving from raw PCM audio through resampling, bandpass filtering, denoising, VAD, framing, FFT, Mel filterbanks, log-Mel spectrograms, and DCT-II MFCCs.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Zones (drawn before arrows and nodes) -->
+        <rect x="44" y="52" width="1096" height="156" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="60" y="56" width="196" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="158" y="65" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">TIME DOMAIN · CH. 1 &amp; 3</text>
+
+        <rect x="44" y="236" width="1096" height="156" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="60" y="240" width="212" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="166" y="249" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">SPECTRAL &amp; CEPSTRAL · CH. 2</text>
+
+        <!-- Arrows (drawn before boxes) -->
+        <!-- Row 1 horizontal -->
+        <line x1="264" y1="140" x2="328" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="276" y="120" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="296" y="129" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PCM</text>
+
+        <line x1="536" y1="140" x2="600" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="548" y="120" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="568" y="129" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">16K</text>
+
+        <line x1="808" y1="140" x2="872" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="816" y="120" width="48" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="840" y="129" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHUNKS</text>
+
+        <!-- Orthogonal U-corridor from Row 1 Node 4 bottom (980, 184) to Row 2 Node 5 top (168, 280) -->
+        <path d="M 980,184 V 212 Q 980,220 972,220 H 176 Q 168,220 168,228 V 280"
+              fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="544" y="200" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="572" y="209" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FRAMES</text>
+
+        <!-- Row 2 horizontal -->
+        <line x1="276" y1="324" x2="344" y2="324" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="288" y="304" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="310" y="313" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">|X|^2</text>
+
+        <line x1="552" y1="324" x2="620" y2="324" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <rect x="564" y="304" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="586" y="313" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">LOG10</text>
+
+        <line x1="836" y1="324" x2="904" y2="324" stroke="#4f5d75" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="844" y="304" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="870" y="313" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DCT-II</text>
+
+        <!-- Row 1 Nodes (y=96, h=88) -->
+        <!-- 1. Raw Audio -->
+        <rect x="64" y="96" width="200" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="96" width="200" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="72" y="104" width="48" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="96" y="113" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CH. 1</text>
+        <text x="164" y="140" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Load &amp; Inspect</text>
+        <text x="164" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">soundfile · PCM16 / mu-law</text>
+
+        <!-- 2. Resample & Filter -->
+        <rect x="328" y="96" width="208" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="328" y="96" width="208" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="336" y="104" width="48" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="360" y="113" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CH. 3</text>
+        <text x="432" y="140" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Resample &amp; SOS Filter</text>
+        <text x="432" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">polyphase · 80-7600 Hz</text>
+
+        <!-- 3. Denoise & VAD -->
+        <rect x="600" y="96" width="208" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="600" y="96" width="208" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="608" y="104" width="48" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="632" y="113" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CH. 3</text>
+        <text x="704" y="140" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Denoise &amp; VAD Gate</text>
+        <text x="704" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Wiener / Boll · STE + ZCR</text>
+
+        <!-- 4. Pre-emphasis & Frame -->
+        <rect x="872" y="96" width="216" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="872" y="96" width="216" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="880" y="104" width="52" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="906" y="113" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CH. 1 &amp; 3</text>
+        <text x="980" y="140" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Pre-Emphasis &amp; Frame</text>
+        <text x="980" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1-0.97z^-1 · 25ms / 10ms</text>
+
+        <!-- Row 2 Nodes (y=280, h=88) -->
+        <!-- 5. Hann + rFFT -->
+        <rect x="64" y="280" width="212" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="280" width="212" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="72" y="288" width="48" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="96" y="297" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CH. 2</text>
+        <text x="170" y="324" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Hann Window + rFFT</text>
+        <text x="170" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">n_fft=512 -> 257 bins</text>
+
+        <!-- 6. Mel Filterbank -->
+        <rect x="344" y="280" width="208" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="344" y="280" width="208" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="352" y="288" width="48" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="376" y="297" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CH. 2</text>
+        <text x="448" y="324" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Mel Filterbank</text>
+        <text x="448" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">80 Slaney area-norm bands</text>
+
+        <!-- 7. Log-Mel Spectrogram (Focal Coral) -->
+        <rect x="620" y="280" width="216" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="620" y="280" width="216" height="88" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="628" y="288" width="56" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="656" y="297" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">FOCAL OUT</text>
+        <text x="728" y="324" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Log-Mel + SpecAug</text>
+        <text x="728" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">80xT · Whisper &amp; TTS input</text>
+
+        <!-- 8. MFCC + Deltas (Optional classic branch) -->
+        <rect x="904" y="280" width="212" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="904" y="280" width="212" height="88" rx="6" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="912" y="288" width="56" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.4)" stroke-width="0.8"/>
+        <text x="940" y="297" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CEPSTRAL</text>
+        <text x="1010" y="324" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">MFCC + Δ + ΔΔ</text>
+        <text x="1010" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">39-dim GMM / Speaker ID</text>
+
+        <!-- Legend -->
+        <line x1="44" y1="412" x2="1140" y2="412" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="44" y="436" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="124" y="428" width="16" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="148" y="438" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, sans-serif">DSP Stage</text>
+
+        <rect x="240" y="428" width="16" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="264" y="438" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, sans-serif">Modern Neural ASR/TTS Input</text>
+
+        <rect x="468" y="428" width="16" height="12" rx="2" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="492" y="438" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, sans-serif">Decorrelated Cepstral Branch (Furui 1986)</text>
+      </svg>
+    </div>
+
+    <section class="cards">
+      <article class="card">
+        <p class="card-eyebrow">TIME &amp; FILTER INVARIANTS</p>
+        <div class="card-header">
+          <span class="card-dot ink"></span>
+          <h3>Chapters 1 &amp; 3 Controls</h3>
+        </div>
+        <ul>
+          <li>Polyphase resample prevents aliasing above fs/2</li>
+          <li>SOS sosfiltfilt (offline) vs. stateful sosfilt (streaming)</li>
+          <li>Skip pre-emphasis when targeting Whisper or Wav2Vec 2.0</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <p class="card-eyebrow">NEURAL FEATURE TARGET</p>
+        <div class="card-header">
+          <span class="card-dot coral"></span>
+          <h3>80-Bin Log-Mel + SpecAugment</h3>
+        </div>
+        <ul>
+          <li>25 ms periodic Hann window, 10 ms hop (100 frames/sec)</li>
+          <li>Slaney area-normalized filters parity-checked vs. librosa</li>
+          <li>Frequency and time masking regularize attention encoders</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <p class="card-eyebrow">CLASSICAL &amp; SPEAKER BRANCH</p>
+        <div class="card-header">
+          <span class="card-dot link"></span>
+          <h3>MFCCs &amp; Cepstral Envelope</h3>
+        </div>
+        <ul>
+          <li>Type-II orthonormal DCT decorrelates overlapping Mel bands</li>
+          <li>Low quefrency captures formants; high quefrency isolates F0</li>
+          <li>13 MFCC + 13 Δ + 13 ΔΔ yields classic 39-dim acoustic vectors</li>
+        </ul>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>Learn Speech AI · Part I Reference Diagram</span>
+      <span>Primary sources verified in docs/REFERENCES.md (Jos MDFT/SASP · Davis &amp; Mermelstein 1980 · Park et al. 2019)</span>
+    </footer>
+  </div>
+</body>
+</html>

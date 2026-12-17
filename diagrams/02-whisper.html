@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Whisper Encoder–Decoder Transformer Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #f5f5f5;
+      --color-ink: #2d3142;
+      --color-muted: #4f5d75;
+      --color-soft: #5a6580;
+      --color-rule: rgba(45,49,66,0.12);
+      --color-accent: #bf4520;
+      --color-link: #2e5aa8;
+      --font-sans: 'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, Menlo, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh; padding: 3rem 2rem; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.6rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.75rem, 3vw + 0.75rem, 2.35rem); font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 0.5rem; }
+    .subtitle { font-size: 0.95rem; line-height: 1.55; color: var(--color-muted); max-width: 70ch; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1184px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+    .cards { display: grid; grid-template-columns: 0.95fr 1.15fr 0.9fr; gap: 1rem; margin-top: 1.75rem; }
+    @media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: #ffffff; border-radius: 6px; border: 1px solid var(--color-rule); padding: 1.25rem; }
+    .card-eyebrow { font-family: var(--font-mono); font-size: 0.625rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-soft); margin-bottom: 0.5rem; }
+    .card-header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.875rem; padding-bottom: 0.75rem; border-bottom: 1px solid rgba(45,49,66,0.08); }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.ink { background: var(--color-ink); }
+    .card-dot.coral { background: var(--color-accent); }
+    .card-dot.link { background: var(--color-link); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; color: var(--color-ink); }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.55; }
+    .card li { margin-bottom: 0.35rem; padding-left: 0.9rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(45,49,66,0.28); font-size: 0.75rem; }
+    .footer { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--color-rule); font-family: var(--font-mono); font-size: 0.72rem; color: var(--color-soft); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <p class="header-eyebrow">Architecture · Chapter 5 Attention &amp; Encoder-Decoder</p>
+      <h1>Whisper Multitask Encoder–Decoder Speech Transformer</h1>
+      <p class="subtitle">Sequence-to-sequence speech recognition converting fixed 30-second 80-channel log-Mel spectrograms into multilingual BPE text, translations, and frame timestamps via cross-attention.</p>
+    </header>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1184 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="whisper-arch-title whisper-arch-desc">
+        <title id="whisper-arch-title">Whisper Encoder-Decoder Architecture</title>
+        <desc id="whisper-arch-desc">Two-tier sequence-to-sequence Transformer flow: audio log-Mel chunks pass through two Conv1d layers, sinusoidal encoding, and Pre-LN Transformer encoder blocks before cross-attending inside a multitask causal BPE decoder.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Zones -->
+        <rect x="44" y="48" width="1096" height="156" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="60" y="52" width="232" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="176" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">AUDIO ENCODER · 30S WINDOWS</text>
+
+        <rect x="44" y="256" width="1096" height="148" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="60" y="260" width="248" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="184" y="269" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">AUTOREGRESSIVE MULTITASK DECODER</text>
+
+        <!-- Arrows before boxes -->
+        <line x1="256" y1="136" x2="320" y2="136" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="266" y="116" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="288" y="125" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">80X3000</text>
+
+        <line x1="532" y1="136" x2="596" y2="136" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="542" y="116" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="564" y="125" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">20 MS</text>
+
+        <line x1="808" y1="136" x2="872" y2="136" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="814" y="116" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="840" y="125" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">+ SIN PE</text>
+
+        <!-- Cross-Attention bridge from Node 4 bottom (x=996) to Node 7 top (x=728) -->
+        <path d="M 996,180 V 216 Q 996,224 988,224 H 736 Q 728,224 728,232 V 296" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <rect x="812" y="204" width="104" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="864" y="213" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">MEMORY K, V</text>
+
+        <!-- Decoder horizontal flow -->
+        <line x1="256" y1="340" x2="320" y2="340" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="266" y="320" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="288" y="329" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">TOKENS</text>
+
+        <line x1="544" y1="340" x2="612" y2="340" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <rect x="556" y="320" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="578" y="329" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">QUERY</text>
+
+        <line x1="844" y1="340" x2="908" y2="340" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <rect x="854" y="320" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="876" y="329" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">LOGITS</text>
+
+        <!-- Row 1 Nodes (y=92, h=88) -->
+        <rect x="64" y="92" width="192" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="92" width="192" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="72" y="100" width="48" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="96" y="109" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">FRONT</text>
+        <text x="160" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Log-Mel Window</text>
+        <text x="160" y="156" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">80 bins · pad/trim 30 s</text>
+
+        <rect x="320" y="92" width="212" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="320" y="92" width="212" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="328" y="100" width="52" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="354" y="109" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">STEM</text>
+        <text x="426" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">2x Conv1d + GELU</text>
+        <text x="426" y="156" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">stride-2 -&gt; 1500 frames</text>
+
+        <rect x="596" y="92" width="212" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="596" y="92" width="212" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="604" y="100" width="52" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="630" y="109" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">POS</text>
+        <text x="702" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Sinusoidal Position</text>
+        <text x="702" y="156" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">fixed [1500, d_model] add</text>
+
+        <rect x="872" y="92" width="248" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="872" y="92" width="248" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="880" y="100" width="60" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="910" y="109" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">ENCODER</text>
+        <text x="996" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Transformer Audio Enc</text>
+        <text x="996" y="156" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Pre-LN bi-directional MHSA</text>
+
+        <!-- Row 2 Nodes (y=296, h=88) -->
+        <rect x="64" y="296" width="192" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="296" width="192" height="88" rx="6" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="72" y="304" width="52" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="98" y="313" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">PROMPT</text>
+        <text x="160" y="340" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Multitask Token Prefix</text>
+        <text x="160" y="360" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">&lt;|sot|&gt;&lt;|lang|&gt;&lt;|task|&gt;</text>
+
+        <rect x="320" y="296" width="224" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="320" y="296" width="224" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="328" y="304" width="60" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="358" y="313" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CAUSAL</text>
+        <text x="432" y="340" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Masked Self-Attention</text>
+        <text x="432" y="360" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lower-triangular LM cache</text>
+
+        <rect x="612" y="296" width="232" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="612" y="296" width="232" height="88" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="620" y="304" width="68" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="654" y="313" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">ALIGNMENT</text>
+        <text x="728" y="340" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Cross-Attention Bridge</text>
+        <text x="728" y="360" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">text queries read 1500 frames</text>
+
+        <rect x="908" y="296" width="212" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="908" y="296" width="212" height="88" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="916" y="304" width="56" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="944" y="313" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">OUTPUT</text>
+        <text x="1014" y="340" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">BPE Head &amp; Timestamps</text>
+        <text x="1014" y="360" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">51,865 multilingual subwords</text>
+
+        <!-- Legend -->
+        <line x1="44" y1="432" x2="1140" y2="432" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="44" y="456" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="124" y="448" width="16" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="148" y="458" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, sans-serif">Transformer Module</text>
+        <rect x="296" y="448" width="16" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="320" y="458" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, sans-serif">Soft Audio-Text Alignment &amp; Decode</text>
+        <rect x="548" y="448" width="16" height="12" rx="2" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="572" y="458" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, sans-serif">Multitask Control Conditioning</text>
+      </svg>
+    </div>
+
+    <section class="cards">
+      <article class="card">
+        <p class="card-eyebrow">FIXED 30-SECOND ACOUSTIC CONTEXT</p>
+        <div class="card-header">
+          <span class="card-dot ink"></span>
+          <h3>Conv1d Stem + Encoder</h3>
+        </div>
+        <ul>
+          <li>Zero-pads/slices speech to 3000 frames (10 ms) &amp; strides by 2 to 1500</li>
+          <li>Sinusoidal PE gives shift-aware position without frame clipping</li>
+          <li>Watch out: long silence segments trigger repetitive decoder hallucinations</li>
+        </ul>
+      </article>
+      <article class="card">
+        <p class="card-eyebrow">SOFT ALIGNMENT BRIDGE</p>
+        <div class="card-header">
+          <span class="card-dot coral"></span>
+          <h3>Cross-Attention &amp; Weak Labels</h3>
+        </div>
+        <ul>
+          <li>Decoder queries attend across all 1500 acoustic keys simultaneously</li>
+          <li>No external pronunciation lexicon or forced alignment needed to train</li>
+          <li>Trained on 680k hrs weakly supervised audio across 99 languages</li>
+        </ul>
+      </article>
+      <article class="card">
+        <p class="card-eyebrow">SINGLE-MODEL MULTITASK PROMPTING</p>
+        <div class="card-header">
+          <span class="card-dot link"></span>
+          <h3>Control Token Sequence</h3>
+        </div>
+        <ul>
+          <li>Prompt selects VAD detection, LID tag, transcribe vs. en-translate</li>
+          <li>Byte-level BPE encodes Hindi and Telugu UTF-8 bytes losslessly</li>
+          <li>Latency trade-off: non-streaming unless wrapped with chunk/VAD buffers</li>
+        </ul>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>Learn Speech AI · Chapter 5 Architecture Diagram</span>
+      <span>Primary sources verified in docs/REFERENCES.md (Vaswani et al. 2017 · Chan et al. 2016 · Radford et al. 2022)</span>
+    </footer>
+  </div>
+</body>
+</html>

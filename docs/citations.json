@@ -1,0 +1,1440 @@
+{
+  "citations": [
+    {
+      "id": "aalto-speech-book",
+      "title": "Introduction to Speech Processing",
+      "authors": "Tom Bäckström, Okko Räsänen, Abraham Zewoudie, Pablo Pérez Zarazaga, Liisa Koivusalo, Sneha Das, et al.",
+      "year": 2022,
+      "kind": "textbook",
+      "url": "https://speechprocessingbook.aalto.fi/",
+      "notes": "Open-access speech processing textbook covering acoustics, DFT/STFT, MFCCs, filtering, VAD, and speech synthesis.",
+      "parts": [
+        1,
+        2,
+        3
+      ],
+      "chapters": [
+        1,
+        2,
+        3,
+        4,
+        10,
+        11
+      ]
+    },
+    {
+      "id": "jos-mdft",
+      "title": "Mathematics of the Discrete Fourier Transform (DFT) with Audio Applications",
+      "authors": "Julius O. Smith III",
+      "year": 2007,
+      "kind": "textbook",
+      "url": "https://www.dsprelated.com/freebooks/mdft/",
+      "notes": "Official DSPRelated HTML edition of Julius O. Smith III's CCRMA textbook (complex sinusoids, sampling, aliasing, DFT).",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "jos-sasp",
+      "title": "Spectral Audio Signal Processing",
+      "authors": "Julius O. Smith III",
+      "year": 2011,
+      "kind": "textbook",
+      "url": "https://www.dsprelated.com/freebooks/sasp/",
+      "notes": "Official DSPRelated HTML edition of Julius O. Smith III's CCRMA textbook (windows, STFT overlap-add, spectral analysis).",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        2,
+        3
+      ]
+    },
+    {
+      "id": "hf-audio-course",
+      "title": "Hugging Face Audio Course",
+      "authors": "Hugging Face",
+      "year": 2023,
+      "kind": "course",
+      "url": "https://huggingface.co/learn/audio-course",
+      "notes": "Hands-on transformer workflows for audio classification, ASR, and TTS.",
+      "parts": [
+        1,
+        2,
+        3,
+        5
+      ],
+      "chapters": [
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        10
+      ]
+    },
+    {
+      "id": "numpy-docs",
+      "title": "NumPy Reference Documentation",
+      "authors": "NumPy Developers",
+      "year": 2025,
+      "kind": "docs",
+      "url": "https://numpy.org/doc/stable/",
+      "notes": "Array computation and FFT routines.",
+      "parts": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "chapters": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "scipy-signal-docs",
+      "title": "SciPy Signal Processing (scipy.signal)",
+      "authors": "SciPy Developers",
+      "year": 2025,
+      "kind": "docs",
+      "url": "https://docs.scipy.org/doc/scipy/reference/signal.html",
+      "notes": "IIR/Butterworth filter design, sosfilt/sosfiltfilt, polyphase resampling (resample_poly), and STFT.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "scipy-fft-docs",
+      "title": "SciPy Discrete Fourier Transforms (scipy.fft)",
+      "authors": "SciPy Developers",
+      "year": 2025,
+      "kind": "docs",
+      "url": "https://docs.scipy.org/doc/scipy/reference/fft.html",
+      "notes": "Real FFT (rfft), DCT-II/ortho (dct) used in MFCC computation.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        2
+      ]
+    },
+    {
+      "id": "librosa-docs",
+      "title": "librosa: Audio and Music Signal Analysis in Python",
+      "authors": "Brian McFee et al.",
+      "year": 2025,
+      "kind": "docs",
+      "url": "https://librosa.org/doc/main/",
+      "notes": "Reference implementations for Mel filterbanks, STFT, and MFCC parity tests.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "soundfile-docs",
+      "title": "python-soundfile Documentation",
+      "authors": "Bastian Bechtold et al.",
+      "year": 2024,
+      "kind": "docs",
+      "url": "https://python-soundfile.readthedocs.io/",
+      "notes": "Standardized libsndfile-backed WAV/FLAC read and write I/O.",
+      "parts": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "chapters": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "torchaudio-docs",
+      "title": "TorchAudio Documentation",
+      "authors": "PyTorch Team",
+      "year": 2025,
+      "kind": "docs",
+      "url": "https://pytorch.org/audio/",
+      "notes": "PyTorch transforms, SpecAugment, and speech models.",
+      "parts": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "chapters": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ]
+    },
+    {
+      "id": "cooley-tukey-1965",
+      "title": "An algorithm for the machine calculation of complex Fourier series",
+      "authors": "James W. Cooley and John W. Tukey",
+      "year": 1965,
+      "kind": "paper",
+      "url": "https://doi.org/10.1090/S0025-5718-1965-0178586-1",
+      "notes": "Foundational radix-2 Fast Fourier Transform (FFT) reducing DFT complexity from O(N^2) to O(N log N).",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        2
+      ]
+    },
+    {
+      "id": "harris-1978",
+      "title": "On the use of windows for harmonic analysis with the discrete Fourier transform",
+      "authors": "Fredric J. Harris",
+      "year": 1978,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/PROC.1978.10837",
+      "notes": "Comprehensive characterization of window sidelobes, scalloping loss, and spectral leakage.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        2
+      ]
+    },
+    {
+      "id": "rabiner-1977",
+      "title": "On the use of autocorrelation analysis for pitch detection",
+      "authors": "Lawrence R. Rabiner",
+      "year": 1977,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/TASSP.1977.1162905",
+      "notes": "Autocorrelation-based F0 estimation, center clipping, and octave-error mitigation.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        1
+      ]
+    },
+    {
+      "id": "itu-g711",
+      "title": "ITU-T Recommendation G.711: Pulse code modulation (PCM) of voice frequencies",
+      "authors": "International Telecommunication Union",
+      "year": 1988,
+      "kind": "docs",
+      "url": "https://www.itu.int/rec/T-REC-G.711",
+      "notes": "Standard 8-bit mu-law and A-law logarithmic companding for telephony speech.",
+      "parts": [
+        1,
+        3
+      ],
+      "chapters": [
+        1,
+        12
+      ]
+    },
+    {
+      "id": "lim-oppenheim-1979",
+      "title": "Enhancement and bandwidth compression of noisy speech",
+      "authors": "Jae S. Lim and Alan V. Oppenheim",
+      "year": 1979,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/PROC.1979.11540",
+      "notes": "Unified survey of spectral subtraction, Wiener filtering, and short-time speech enhancement.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        3
+      ]
+    },
+    {
+      "id": "furui-1986",
+      "title": "Speaker-independent isolated word recognition using dynamic features of speech spectrum",
+      "authors": "Sadaoki Furui",
+      "year": 1986,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/TASSP.1986.1164788",
+      "notes": "Introduced delta and delta-delta cepstral regression features.",
+      "parts": [
+        1,
+        2
+      ],
+      "chapters": [
+        2,
+        4
+      ]
+    },
+    {
+      "id": "stevens-volkmann-1937",
+      "title": "A Scale for the Measurement of the Psychological Magnitude Pitch",
+      "authors": "S. S. Stevens, J. Volkmann, and E. B. Newman",
+      "year": 1937,
+      "kind": "paper",
+      "url": "https://doi.org/10.1121/1.1915893",
+      "notes": "Original perceptual pitch experiment introducing the Mel scale.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        2
+      ]
+    },
+    {
+      "id": "davis-mermelstein-1980",
+      "title": "Comparison of parametric representations for monosyllabic word recognition in continuously spoken sentences",
+      "authors": "Steven B. Davis and Paul Mermelstein",
+      "year": 1980,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/TASSP.1980.1163420",
+      "notes": "Foundational paper defining Mel-Frequency Cepstral Coefficients (MFCCs).",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        2
+      ]
+    },
+    {
+      "id": "boll-1979",
+      "title": "Suppression of acoustic noise in speech using spectral subtraction",
+      "authors": "Steven F. Boll",
+      "year": 1979,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/TASSP.1979.1163209",
+      "notes": "Foundational IEEE Trans. ASSP spectral subtraction denoising paper.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        3
+      ]
+    },
+    {
+      "id": "berouti-1979",
+      "title": "Enhancement of speech corrupted by acoustic noise",
+      "authors": "M. Berouti, R. Schwartz, and J. Makhoul",
+      "year": 1979,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/ICASSP.1979.1170788",
+      "notes": "Introduced oversubtraction factor and spectral floor to reduce spectral subtraction musical noise.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        3
+      ]
+    },
+    {
+      "id": "ephraim-malah-1984",
+      "title": "Speech enhancement using a minimum-mean square error short-time spectral amplitude estimator",
+      "authors": "Yariv Ephraim and David Malah",
+      "year": 1984,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/TASSP.1984.1164453",
+      "notes": "Introduced decision-directed a priori SNR estimation used in smooth Wiener and STSA speech enhancement.",
+      "parts": [
+        1
+      ],
+      "chapters": [
+        3
+      ]
+    },
+    {
+      "id": "specaugment-2019",
+      "title": "SpecAugment: A Simple Data Augmentation Method for Automatic Speech Recognition",
+      "authors": "Daniel S. Park, William Chan, Yu Zhang, Chung-Cheng Chiu, Barret Zoph, Ekin D. Cubuk, Quoc V. Le",
+      "year": 2019,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1904.08779",
+      "notes": "Time warping, frequency masking, and time masking directly on log-Mel spectrograms.",
+      "parts": [
+        1,
+        2
+      ],
+      "chapters": [
+        3,
+        7,
+        9
+      ]
+    },
+    {
+      "id": "rabiner-1989",
+      "title": "A Tutorial on Hidden Markov Models and Selected Applications in Speech Recognition",
+      "authors": "Lawrence R. Rabiner",
+      "year": 1989,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/5.18626",
+      "notes": "Canonical tutorial on HMM/GMM acoustic modeling and Viterbi/forward-backward.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        4
+      ]
+    },
+    {
+      "id": "graves-ctc-2006",
+      "title": "Connectionist Temporal Classification: Labelling Unsegmented Sequence Data with Recurrent Neural Networks",
+      "authors": "Alex Graves, Santiago Fernández, Faustino Gomez, Jürgen Schmidhuber",
+      "year": 2006,
+      "kind": "paper",
+      "url": "https://doi.org/10.1145/1143844.1143891",
+      "notes": "Introduces the CTC blank token and alignment-free forward-backward loss.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        4,
+        7
+      ]
+    },
+    {
+      "id": "graves-rnnt-2012",
+      "title": "Sequence Transduction with Recurrent Neural Networks",
+      "authors": "Alex Graves",
+      "year": 2012,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1211.3711",
+      "notes": "Introduces the RNN Transducer (RNN-T) encoder, prediction network, and joint network.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        9
+      ]
+    },
+    {
+      "id": "conformer-2020",
+      "title": "Conformer: Convolution-augmented Transformer for Speech Recognition",
+      "authors": "Anmol Gulati, James Qin, Chung-Cheng Chiu, Niki Parmar, Yu Zhang, Jiahui Yu, Wei Han, Shibo Wang, Zhengdong Zhang, Yonghui Wu, Ruoming Pang",
+      "year": 2020,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2005.08100",
+      "notes": "Macaron FFN + MHSA + Depthwise Convolution + FFN block for ASR.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        9
+      ]
+    },
+    {
+      "id": "wav2vec2-2020",
+      "title": "wav2vec 2.0: A Framework for Self-Supervised Learning of Speech Representations",
+      "authors": "Alexei Baevski, Henry Zhou, Abdelrahman Mohamed, Michael Auli",
+      "year": 2020,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2006.11477",
+      "notes": "Contrastive SSL over masked latent speech representations and Gumbel-softmax quantization.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        6
+      ]
+    },
+    {
+      "id": "hubert-2021",
+      "title": "HuBERT: Self-Supervised Speech Representation Learning by Masked Prediction of Hidden Units",
+      "authors": "Wei-Ning Hsu, Benjamin Bolte, Yao-Hung Hubert Tsai, Kushal Lakhotia, Ruslan Salakhutdinov, Abdelrahman Mohamed",
+      "year": 2021,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2106.07447",
+      "notes": "Offline k-means acoustic unit discovery with masked BERT-style prediction.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        6
+      ]
+    },
+    {
+      "id": "xlsr-2021",
+      "title": "XLS-R: Self-supervised Cross-lingual Speech Representation Learning at Scale",
+      "authors": "Arun Babu, Changhan Wang, Andros Tjandra, Kushal Lakhotia, Qiantong Xu, Naman Goyal, Kritika Singh, Patrick von Platen, Yatharth Saraf, Juan Pino, Alexei Baevski, Alexis Conneau, Michael Auli",
+      "year": 2021,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2111.09296",
+      "notes": "Cross-lingual wav2vec 2.0 across 128 languages.",
+      "parts": [
+        2,
+        5
+      ],
+      "chapters": [
+        6,
+        8
+      ]
+    },
+    {
+      "id": "whisper-2022",
+      "title": "Robust Speech Recognition via Large-Scale Weak Supervision",
+      "authors": "Alec Radford, Jong Wook Kim, Tao Xu, Greg Brockman, Christine McLeavey, Ilya Sutskever",
+      "year": 2022,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2212.04356",
+      "notes": "Multitask encoder-decoder Transformer trained on 680k hours of weakly supervised audio.",
+      "parts": [
+        2,
+        5
+      ],
+      "chapters": [
+        5,
+        8
+      ]
+    },
+    {
+      "id": "tacotron2-2017",
+      "title": "Natural TTS Synthesis by Conditioning WaveNet on Mel Spectrogram Predictions",
+      "authors": "Jonathan Shen, Ruoming Pang, Ron J. Weiss, Mike Schuster, Navdeep Jaitly, Zongheng Yang, Zhifeng Chen, Yu Zhang, Yuxuan Wang, RJ Skerry-Ryan, Rif A. Saurous, Yannis Agiomyrgiannakis, Yonghui Wu",
+      "year": 2017,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1712.05884",
+      "notes": "Tacotron 2 seq2seq acoustic model with location-sensitive attention and PreNet/PostNet.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        11
+      ]
+    },
+    {
+      "id": "fastspeech2-2020",
+      "title": "FastSpeech 2: Fast and High-Quality End-to-End Text to Speech",
+      "authors": "Yi Ren, Chenxu Hu, Xu Tan, Tao Qin, Sheng Zhao, Zhou Zhao, Tie-Yan Liu",
+      "year": 2020,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2006.04558",
+      "notes": "Non-autoregressive TTS with duration, pitch, and energy variance predictors.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        11
+      ]
+    },
+    {
+      "id": "wavenet-2016",
+      "title": "WaveNet: A Generative Model for Raw Audio",
+      "authors": "Aaron van den Oord, Sander Dieleman, Heiga Zen, Karen Simonyan, Oriol Vinyals, Alex Graves, Nal Kalchbrenner, Andrew Senior, Koray Kavukcuoglu",
+      "year": 2016,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1609.03499",
+      "notes": "Dilated causal convolutions for autoregressive raw waveform synthesis.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        12
+      ]
+    },
+    {
+      "id": "waveglow-2018",
+      "title": "WaveGlow: A Flow-based Generative Network for Speech Synthesis",
+      "authors": "Ryan Prenger, Rafael Valle, Bryan Catanzaro",
+      "year": 2018,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1811.00002",
+      "notes": "Invertible normalizing-flow vocoder combining Glow and WaveNet.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        12
+      ]
+    },
+    {
+      "id": "hifigan-2020",
+      "title": "HiFi-GAN: Generative Adversarial Networks for Efficient and High Fidelity Speech Synthesis",
+      "authors": "Jungil Kong, Jaehyeon Kim, Jaekyoung Bae",
+      "year": 2020,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2010.05646",
+      "notes": "Multi-Receptive Field Fusion generator with Multi-Period and Multi-Scale discriminators.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        12
+      ]
+    },
+    {
+      "id": "vits-2021",
+      "title": "Conditional Variational Autoencoder with Adversarial Learning for End-to-End Text-to-Speech",
+      "authors": "Jaehyeon Kim, Jungil Kong, Juhee Son",
+      "year": 2021,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2106.06103",
+      "notes": "VITS single-stage TTS combining conditional VAE, normalizing flows, and Monotonic Alignment Search.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        13
+      ]
+    },
+    {
+      "id": "encodec-2022",
+      "title": "High Fidelity Neural Audio Compression",
+      "authors": "Alexandre Défossez, Jade Copet, Gabriel Synnaeve, Yossi Adi",
+      "year": 2022,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2210.13438",
+      "notes": "Residual Vector Quantization (RVQ) neural audio codec backbone.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        14
+      ]
+    },
+    {
+      "id": "matcha-tts-2023",
+      "title": "Matcha-TTS: A fast TTS architecture with conditional flow matching",
+      "authors": "Shivam Mehta, Ruibo Tu, Jonas Beskow, Éva Székely, Gustav Eje Henter",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2309.03199",
+      "notes": "Optimal-transport conditional flow matching ODE decoder for acoustic synthesis.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        14
+      ]
+    },
+    {
+      "id": "espnet-g2p-en-pypi",
+      "title": "espnet-g2p-en Package",
+      "authors": "ESPnet Contributors",
+      "year": 2024,
+      "kind": "docs",
+      "url": "https://pypi.org/project/espnet-g2p-en/",
+      "notes": "Maintained fork of g2p-en avoiding NLTK averaged_perceptron_tagger_eng crashes.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        10
+      ]
+    },
+    {
+      "id": "ecapa-tdnn-2020",
+      "title": "ECAPA-TDNN: Emphasized Channel Attention, Propagation and Aggregation in Time Delay Neural Networks for Speaker Verification",
+      "authors": "Brecht Desplanques, Joris Thienpondt, Kris Demuynck",
+      "year": 2020,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2005.07143",
+      "notes": "Speaker embedding backbone for verification, cloning, and diarization.",
+      "parts": [
+        3,
+        4
+      ],
+      "chapters": [
+        15,
+        16
+      ]
+    },
+    {
+      "id": "onnxruntime-quant-docs",
+      "title": "ONNX Runtime Quantization Documentation",
+      "authors": "Microsoft ONNX Runtime",
+      "year": 2025,
+      "kind": "docs",
+      "url": "https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html",
+      "notes": "INT8 dynamic/static quantization for cross-platform and Apple Silicon serving.",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        18
+      ]
+    },
+    {
+      "id": "torchao-repo",
+      "title": "torchao: PyTorch Architecture Optimization",
+      "authors": "PyTorch Team",
+      "year": 2025,
+      "kind": "repo",
+      "url": "https://github.com/pytorch/ao",
+      "notes": "Modern PyTorch quantization API replacing legacy torch.ao.quantization paths.",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        18
+      ]
+    },
+    {
+      "id": "mozilla-data-collective",
+      "title": "Mozilla Data Collective",
+      "authors": "Mozilla Foundation",
+      "year": 2025,
+      "kind": "dataset",
+      "url": "https://mozilladatacollective.com/",
+      "notes": "Exclusive hosting and distribution platform for Mozilla Common Voice; requires registration, updated terms, and API key.",
+      "parts": [
+        2,
+        5
+      ],
+      "chapters": [
+        7,
+        8,
+        20
+      ]
+    },
+    {
+      "id": "common-voice-datasets",
+      "title": "Mozilla Common Voice Datasets Portal",
+      "authors": "Mozilla Foundation",
+      "year": 2025,
+      "kind": "dataset",
+      "url": "https://commonvoice.mozilla.org/en/datasets",
+      "notes": "Community-contributed multilingual speech corpus portal (distributed via Mozilla Data Collective).",
+      "parts": [
+        2,
+        5
+      ],
+      "chapters": [
+        7,
+        8,
+        20
+      ]
+    },
+    {
+      "id": "indicvoices-r-repo",
+      "title": "AI4Bharat IndicVoices-R Repository",
+      "authors": "AI4Bharat",
+      "year": 2024,
+      "kind": "dataset",
+      "url": "https://github.com/AI4Bharat/IndicVoices-R",
+      "notes": "1,704+ hours across 22 Indian languages (including hi, ta, te); verify exact CC-BY-4.0 / dataset terms before commercial use.",
+      "parts": [
+        3,
+        5
+      ],
+      "chapters": [
+        13,
+        15,
+        20
+      ]
+    },
+    {
+      "id": "indicvoices-r-hf",
+      "title": "AI4Bharat IndicVoices-R on Hugging Face",
+      "authors": "AI4Bharat",
+      "year": 2024,
+      "kind": "dataset",
+      "url": "https://huggingface.co/datasets/ai4bharat/indicvoices_r",
+      "notes": "Gated Hugging Face dataset card documenting 22 Indian languages and CC-BY-4.0 terms (requires huggingface-cli login & terms acceptance).",
+      "parts": [
+        3,
+        5
+      ],
+      "chapters": [
+        13,
+        15,
+        20
+      ]
+    },
+    {
+      "id": "google-fleurs",
+      "title": "Google FLEURS Multilingual Speech Benchmark",
+      "authors": "Google Research",
+      "year": 2022,
+      "kind": "dataset",
+      "url": "https://huggingface.co/datasets/google/fleurs",
+      "notes": "102-language speech benchmark including en, hi, ta, te; load with revision='refs/convert/parquet' on datasets>=4.0.",
+      "parts": [
+        2,
+        4,
+        5
+      ],
+      "chapters": [
+        8,
+        17,
+        20
+      ]
+    },
+    {
+      "id": "qwen3-asr-repo",
+      "title": "Qwen3-ASR Official Repository",
+      "authors": "Qwen Team",
+      "year": 2025,
+      "kind": "repo",
+      "url": "https://github.com/QwenLM/Qwen3-ASR",
+      "notes": "Example illustrating checkpoint-level language verification: published language coverage includes Hindi but not Telugu.",
+      "parts": [
+        2,
+        5
+      ],
+      "chapters": [
+        8,
+        20
+      ]
+    },
+    {
+      "id": "qwen3-tts-repo",
+      "title": "Qwen3-TTS Official Repository",
+      "authors": "Qwen Team",
+      "year": 2025,
+      "kind": "repo",
+      "url": "https://github.com/QwenLM/Qwen3-TTS",
+      "notes": "Example illustrating checkpoint-level language verification: lists 10 supported languages without Indian languages.",
+      "parts": [
+        3,
+        5
+      ],
+      "chapters": [
+        15,
+        20
+      ]
+    },
+    {
+      "id": "vaswani-2017",
+      "title": "Attention Is All You Need",
+      "authors": "Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin",
+      "year": 2017,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1706.03762",
+      "notes": "Scaled dot-product self-attention, multi-head cross-attention, and Transformer encoder-decoder architecture.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        5
+      ]
+    },
+    {
+      "id": "chan-las-2016",
+      "title": "Listen, Attend and Spell: A Neural Network for Large Vocabulary Conversational Speech Recognition",
+      "authors": "William Chan, Navdeep Jaitly, Quoc V. Le, Oriol Vinyals",
+      "year": 2016,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1508.01211",
+      "notes": "Pioneering attention-based encoder-decoder (AED) seq2seq speech recognition model.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        5
+      ]
+    },
+    {
+      "id": "oord-cpc-2018",
+      "title": "Representation Learning with Contrastive Predictive Coding",
+      "authors": "Aaron van den Oord, Yazhe Li, Oriol Vinyals",
+      "year": 2018,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1807.03748",
+      "notes": "InfoNCE contrastive objective underlying wav2vec and wav2vec 2.0 speech pretraining.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        6
+      ]
+    },
+    {
+      "id": "sennrich-bpe-2016",
+      "title": "Neural Machine Translation of Rare Words with Subword Units",
+      "authors": "Rico Sennrich, Barry Haddow, Alexandra Birch",
+      "year": 2016,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1508.07909",
+      "notes": "Introduced Byte Pair Encoding (BPE) subword tokenization.",
+      "parts": [
+        2,
+        5
+      ],
+      "chapters": [
+        7,
+        8
+      ]
+    },
+    {
+      "id": "kudo-sentencepiece-2018",
+      "title": "SentencePiece: A simple and language independent subword tokenizer and detokenizer for Neural Text Processing",
+      "authors": "Taku Kudo and John Richardson",
+      "year": 2018,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1808.06226",
+      "notes": "Lossless whitespace-preserving subword BPE and unigram tokenization ideal for multilingual/Indic scripts.",
+      "parts": [
+        2,
+        5
+      ],
+      "chapters": [
+        7,
+        8
+      ]
+    },
+    {
+      "id": "hu-lora-2021",
+      "title": "LoRA: Low-Rank Adaptation of Large Language Models",
+      "authors": "Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, Weizhu Chen",
+      "year": 2021,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2106.09685",
+      "notes": "Low-rank adapter fine-tuning widely used to adapt Whisper and large SSL speech encoders cleanly.",
+      "parts": [
+        2,
+        4
+      ],
+      "chapters": [
+        7,
+        19
+      ]
+    },
+    {
+      "id": "pratap-mms-2023",
+      "title": "Scaling Speech Technology to 1,000+ Languages",
+      "authors": "Vineel Pratap, Andros Tjandra, Bowen Shi, Paden Tomasello, Arun Babu, Sayani Kundu, Ali Elkahky, Zhaoheng Ni, Apoorv Vyas, Maryam Fazel-Zarandi, Alexei Baevski, Yossi Adi, Xiaohui Zhang, Wei-Ning Hsu, Alexis Conneau, Michael Auli",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2305.13516",
+      "notes": "Massively Multilingual Speech (MMS) adapter routing, CTC forced alignment, and LID across 1,100+ languages including en/hi/te.",
+      "parts": [
+        2,
+        5
+      ],
+      "chapters": [
+        8,
+        9
+      ]
+    },
+    {
+      "id": "graves-jaitly-2014",
+      "title": "Towards End-to-End Speech Recognition with Recurrent Neural Networks",
+      "authors": "Alex Graves, Navdeep Jaitly",
+      "year": 2014,
+      "kind": "paper",
+      "url": "https://proceedings.mlr.press/v32/graves14.html",
+      "notes": "Introduces CTC prefix beam search decoding for RNN speech recognition.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        7
+      ]
+    },
+    {
+      "id": "hannun-deepspeech-2014",
+      "title": "Deep Speech: Scaling up end-to-end speech recognition",
+      "authors": "Awni Hannun, Carl Case, Jared Casper, Bryan Catanzaro, Greg Diamos, Erich Elsen, Ryan Prenger, Sanjeev Satheesh, Shubho Sengupta, Adam Coates, Andrew Y. Ng",
+      "year": 2014,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1412.5567",
+      "notes": "End-to-end CTC ASR paired with external n-gram language model shallow fusion decoding.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        7
+      ]
+    },
+    {
+      "id": "huggingface-transformers-docs",
+      "title": "Hugging Face Transformers Audio & ASR Documentation",
+      "authors": "Hugging Face",
+      "year": 2025,
+      "kind": "docs",
+      "url": "https://huggingface.co/docs/transformers/tasks/asr",
+      "notes": "Production Wav2Vec2ForCTC and WhisperForConditionalGeneration workflows.",
+      "parts": [
+        2
+      ],
+      "chapters": [
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "id": "griffin-lim-1984",
+      "title": "Signal Estimation from Modified Short-Time Fourier Transform",
+      "authors": "Daniel W. Griffin, Jae S. Lim",
+      "year": 1984,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/TASSP.1984.1164317",
+      "notes": "LSEE-MSTFTM iterative alternating-projections algorithm for phase reconstruction from magnitude spectrograms.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        12
+      ]
+    },
+    {
+      "id": "choudhury-hindi-schwa-2004",
+      "title": "A Diachronic Approach for Schwa Deletion in Indo Aryan Languages",
+      "authors": "Monojit Choudhury, Anupam Basu, Sudeshna Sarkar",
+      "year": 2004,
+      "kind": "paper",
+      "url": "https://aclanthology.org/W04-0103/",
+      "notes": "Phonological constraints and rule-based schwa deletion in Hindi alongside Narasimhan, Sproat & Kiraz (2004).",
+      "parts": [
+        3,
+        5
+      ],
+      "chapters": [
+        10,
+        15
+      ]
+    },
+    {
+      "id": "narasimhan-hindi-schwa-2004",
+      "title": "Schwa-deletion in Hindi text-to-speech synthesis",
+      "authors": "Bhuvana Narasimhan, Richard Sproat, George Kiraz",
+      "year": 2004,
+      "kind": "paper",
+      "url": "https://doi.org/10.1023/B:IJST.0000037075.71599.62",
+      "notes": "Foundational Hindi schwa-deletion analysis for Devanagari G2P in speech synthesis.",
+      "parts": [
+        3,
+        5
+      ],
+      "chapters": [
+        10,
+        15
+      ]
+    },
+    {
+      "id": "cmudict-repo",
+      "title": "CMU Pronouncing Dictionary (CMUdict)",
+      "authors": "Carnegie Mellon University Speech Group",
+      "year": 2024,
+      "kind": "repo",
+      "url": "https://github.com/cmusphinx/cmudict",
+      "notes": "Canonical North American English ARPAbet pronunciation dictionary with lexical stress markers.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        10
+      ]
+    },
+    {
+      "id": "tacotron-2017",
+      "title": "Tacotron: Towards End-to-End Speech Synthesis",
+      "authors": "Yuxuan Wang, RJ Skerry-Ryan, Daisy Stanton, Yonghui Wu, Ron J. Weiss, Navdeep Jaitly, Zongheng Yang, Ying Xiao, Zhifeng Chen, Samy Bengio, Quoc Le, Yannis Agiomyrgiannakis, Rob Clark, Rif A. Saurous",
+      "year": 2017,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1703.10135",
+      "notes": "Original CBHG encoder + attention seq2seq TTS predicting spectrograms from characters directly.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        11
+      ]
+    },
+    {
+      "id": "fastspeech-2019",
+      "title": "FastSpeech: Fast, Robust and Controllable Text to Speech",
+      "authors": "Yi Ren, Yangjun Ruan, Xu Tan, Tao Qin, Sheng Zhao, Zhou Zhao, Tie-Yan Liu",
+      "year": 2019,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1905.09263",
+      "notes": "Non-autoregressive Feed-Forward Transformer with Length Regulator eliminating attention skipping/repeating.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        11
+      ]
+    },
+    {
+      "id": "badlani-tts-align-2021",
+      "title": "One TTS Alignment To Rule Them All",
+      "authors": "Rohan Badlani, Adrian Lancucki, Kevin J. Shih, Rafael Valle, Wei Ping, Bryan Catanzaro",
+      "year": 2021,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2108.10447",
+      "notes": "Forward-sum CTC-like probabilistic alignment plus hard Viterbi durations removing brittle teacher distillation.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        11,
+        13
+      ]
+    },
+    {
+      "id": "glowtts-2020",
+      "title": "Glow-TTS: A Generative Flow for Text-to-Speech via Monotonic Alignment Search",
+      "authors": "Jaehyeon Kim, Sungwon Kim, Jungil Kong, Sungwoong Kim",
+      "year": 2020,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2005.11129",
+      "notes": "Introduces Monotonic Alignment Search (MAS) dynamic programming and affine coupling normalizing flows for parallel TTS.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        13
+      ]
+    },
+    {
+      "id": "vocos-2023",
+      "title": "Vocos: Closing the gap between time-domain and Fourier-based neural vocoders for high-quality audio synthesis",
+      "authors": "Hubert Siuzdak",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2306.00814",
+      "notes": "ConvNeXt spectral vocoder predicting complex STFT coefficients followed by single-step iSTFT reconstruction.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        12
+      ]
+    },
+    {
+      "id": "soundstream-2021",
+      "title": "SoundStream: An End-to-End Neural Audio Codec",
+      "authors": "Neil Zeghidour, Alejandro Luebs, Ahmed Omran, Jan Skoglund, Marco Tagliasacchi",
+      "year": 2021,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2107.03312",
+      "notes": "Convolutional SEANet autoencoder with Residual Vector Quantization (RVQ) and structured dropout.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        14
+      ]
+    },
+    {
+      "id": "valle-2023",
+      "title": "Neural Codec Language Models are Zero-Shot Text to Speech Synthesizers",
+      "authors": "Chengyi Wang, Sanyuan Chen, Yu Wu, Ziqiang Zhang, Long Zhou, Shujie Liu, Zhuo Chen, Yanqing Liu, Huaming Wang, Jinyu Li, Lei He, Sheng Zhao, Furu Wei",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2301.02111",
+      "notes": "VALL-E: AR + NAR hierarchical codec language modeling across EnCodec RVQ tokens for 3-second zero-shot cloning.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        14,
+        15
+      ]
+    },
+    {
+      "id": "flowmatching-2022",
+      "title": "Flow Matching for Generative Modeling",
+      "authors": "Yaron Lipman, Ricky T. Q. Chen, Heli Ben-Hamu, Maximilian Nickel, Matt Le",
+      "year": 2022,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2210.02747",
+      "notes": "Simulation-free Conditional Flow Matching (CFM) along straight Optimal Transport velocity paths.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        14
+      ]
+    },
+    {
+      "id": "f5tts-2024",
+      "title": "F5-TTS: A Fairytaler that Fakes Fluent and Faithful Speech with Flow Matching",
+      "authors": "Yushen Chen, Zhikang Niu, Ziyang Ma, Keqi Deng, Chunhui Wang, Jian Zhao, Kai Yu, Xie Chen",
+      "year": 2024,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2410.06885",
+      "notes": "Diffusion Transformer (DiT) flow matching non-autoregressive TTS with filler-padded text-guided infilling.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        14,
+        15
+      ]
+    },
+    {
+      "id": "gst-2018",
+      "title": "Style Tokens: Unsupervised Style Modeling, Control and Transfer in End-to-End Speech Synthesis",
+      "authors": "Yuxuan Wang, Daisy Stanton, Yu Zhang, RJ Skerry-Ryan, Eric Battenberg, Joel Shor, Ying Xiao, Fei Ren, Ye Jia, Rif A. Saurous",
+      "year": 2018,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1803.09017",
+      "notes": "Global Style Tokens (GST): reference encoder + multi-head style-token attention for prosody and emotion control.",
+      "parts": [
+        3
+      ],
+      "chapters": [
+        15
+      ]
+    },
+    {
+      "id": "sv2tts-2018",
+      "title": "Transfer Learning from Speaker Verification to Multispeaker Text-To-Speech Synthesis",
+      "authors": "Ye Jia, Yu Zhang, Ron J. Weiss, Quan Wang, Jonathan Shen, Fei Ren, Zhifeng Chen, Patrick Nguyen, Ruoming Pang, Ignacio Lopez Moreno, Yonghui Wu",
+      "year": 2018,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1806.04558",
+      "notes": "SV2TTS three-stage speaker verification embedding conditioning for zero-shot multi-speaker synthesis.",
+      "parts": [
+        3,
+        4
+      ],
+      "chapters": [
+        15,
+        16
+      ]
+    },
+    {
+      "id": "yourtts-2021",
+      "title": "YourTTS: Towards Zero-Shot Multi-Speaker TTS and Zero-Shot Voice Conversion for everyone",
+      "authors": "Edresson Casanova, Julian Weber, Christopher D. Shulby, Arnaldo Candido Junior, Eren Gölge, Moacir Antonelli Ponti",
+      "year": 2021,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2112.02418",
+      "notes": "Multilingual zero-shot VITS with speaker-consistency loss for cross-lingual synthesis.",
+      "parts": [
+        3,
+        5
+      ],
+      "chapters": [
+        15
+      ]
+    },
+    {
+      "id": "ai4bharat-indic-tts",
+      "title": "AI4Bharat Indic-TTS",
+      "authors": "AI4Bharat",
+      "year": 2023,
+      "kind": "repo",
+      "url": "https://github.com/AI4Bharat/Indic-TTS",
+      "notes": "Open FastPitch + HiFi-GAN TTS voices covering Hindi, Telugu, and major Indian languages.",
+      "parts": [
+        3,
+        5
+      ],
+      "chapters": [
+        10,
+        15
+      ]
+    },
+    {
+      "id": "ai4bharat-indicf5",
+      "title": "AI4Bharat IndicF5: Multilingual Indian Zero-Shot TTS",
+      "authors": "AI4Bharat",
+      "year": 2025,
+      "kind": "repo",
+      "url": "https://github.com/AI4Bharat/IndicF5",
+      "notes": "Polyglot flow-matching zero-shot Indian-language TTS supporting Hindi and Telugu reference voice cloning.",
+      "parts": [
+        3,
+        5
+      ],
+      "chapters": [
+        14,
+        15
+      ]
+    },
+    {
+      "id": "bredin-pyannote-2020",
+      "title": "pyannote.audio: neural building blocks for speaker diarization",
+      "authors": "Hervé Bredin et al.",
+      "year": 2020,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1911.01255",
+      "notes": "End-to-end neural building blocks for VAD, speaker change detection, and speaker embedding clustering in diarization.",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        16,
+        20
+      ]
+    },
+    {
+      "id": "park-diarization-review-2022",
+      "title": "A Review of Speaker Diarization: Recent Advances with Deep Learning",
+      "authors": "Tae Jin Park et al.",
+      "year": 2022,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2101.09624",
+      "notes": "Comprehensive survey of speaker diarization (clustering vs EEND), DER decomposition (MISS/FA/SC), and overlap handling.",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        16
+      ]
+    },
+    {
+      "id": "bain-whisperx-2023",
+      "title": "WhisperX: Time-Accurate Speech Transcription of Long-Form Audio",
+      "authors": "Max Bain, Jaesung Huh, Tengda Han, & Andrew Zisserman",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2303.00747",
+      "notes": "VAD cut-and-merge batching plus phoneme-level CTC forced alignment for accurate word timestamps and speaker diarization.",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        16,
+        20
+      ]
+    },
+    {
+      "id": "mcauliffe-mfa-2017",
+      "title": "Montreal Forced Aligner: Trainable Text-Speech Alignment Using Kaldi",
+      "authors": "Michael McAuliffe, Michaela Socolof, Sarah Mihuc, Michael Wagner, & Morgan Sonderegger",
+      "year": 2017,
+      "kind": "paper",
+      "url": "https://doi.org/10.21437/Interspeech.2017-1386",
+      "notes": "Standard GMM/HMM forced aligner producing phone- and word-level Praat TextGrid alignments for corpus curation and TTS durations.",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        16
+      ]
+    },
+    {
+      "id": "kubichek-mcd-1993",
+      "title": "Mel-cepstral distance measure for objective speech quality assessment",
+      "authors": "Robert F. Kubichek",
+      "year": 1993,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/PACRIM.1993.407206",
+      "notes": "Canonical Mel-Cepstral Distortion (MCD) metric comparing synthesized and reference MCEP trajectories (in dB).",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        17
+      ]
+    },
+    {
+      "id": "bisani-bootstrap-2004",
+      "title": "Bootstrap estimates for confidence intervals in ASR performance evaluation",
+      "authors": "Maximilian Bisani & Hermann Ney",
+      "year": 2004,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/ICASSP.2004.1326009",
+      "notes": "Paired bootstrap resampling for confidence intervals and statistical significance testing when comparing ASR WER deltas.",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        17,
+        19
+      ]
+    },
+    {
+      "id": "saeki-utmos-2022",
+      "title": "UTMOS: UTokyo-SaruLab System for VoiceMOS Challenge 2022",
+      "authors": "Takaaki Saeki et al.",
+      "year": 2022,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2204.02152",
+      "notes": "Strong automatic neural MOS predictor combining SSL speech representations and listener-score regression for TTS benchmarking.",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        17
+      ]
+    },
+    {
+      "id": "fastapi-docs",
+      "title": "FastAPI Web Framework & WebSocket Documentation",
+      "authors": "Sebastián Ramírez / FastAPI",
+      "year": 2025,
+      "kind": "docs",
+      "url": "https://fastapi.tiangolo.com/",
+      "notes": "Official FastAPI documentation covering async REST upload endpoints, OpenAPI schemas, and WebSocket streaming inference.",
+      "parts": [
+        4
+      ],
+      "chapters": [
+        18,
+        20
+      ]
+    },
+    {
+      "id": "xu-tdt-2023",
+      "title": "Efficient Sequence Transduction by Jointly Predicting Tokens and Durations",
+      "authors": "Hainan Xu, Fei Jia, Somshubra Majumdar, He Huang, Shinji Watanabe, & Boris Ginsburg",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2304.06795",
+      "notes": "Introduces Token-and-Duration Transducers (TDT) decoupling token and frame-skip duration probabilities for fast streaming ASR.",
+      "parts": [
+        6
+      ],
+      "chapters": [
+        21
+      ]
+    },
+    {
+      "id": "cosyvoice-2024",
+      "title": "CosyVoice: A Scalable Multilingual Zero-shot Text-to-speech Synthesizer based on Supervised Semantic Tokens",
+      "authors": "Zhihao Du, Qian Chen, Shiliang Zhang, Kai Hu, Heng Lu, Yexin Yang, Hangrui Hu, Siqi Zheng, Yue Gu, Ziyang Ma, Zhifu Gao, & Zhijie Yan",
+      "year": 2024,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2407.05407",
+      "notes": "Proposes S^3 supervised semantic tokenization inside a multilingual ASR encoder paired with Optimal-Transport Conditional Flow Matching.",
+      "parts": [
+        6
+      ],
+      "chapters": [
+        22
+      ]
+    },
+    {
+      "id": "maskgct-2024",
+      "title": "MaskGCT: Zero-Shot Text-to-Speech with Masked Generative Codec Transformer",
+      "authors": "Yuancheng Wang, Haoyue Zhan, Liwei Liu, Ruihong Zeng, Haotian Guo, Jiachen Zheng, Qiang Zhang, Xueyao Zhang, Shunsi Zhang, & Zhizheng Wu",
+      "year": 2024,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2409.00750",
+      "notes": "Parallel non-autoregressive zero-shot codec generation trained with cosine schedule masking gamma(t)=cos(pi*t/2) and confidence unmasking.",
+      "parts": [
+        6
+      ],
+      "chapters": [
+        22
+      ]
+    },
+    {
+      "id": "moshi-2024",
+      "title": "Moshi: a speech-text foundation model for real-time dialogue",
+      "authors": "Alexandre Défossez, Laurent Mazaré, Manu Orsini, Amélie Royer, Patrick Pérez, Hervé Jégou, Edouard Grave, & Neil Zeghidour",
+      "year": 2024,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2410.00037",
+      "notes": "Full-duplex speech-to-speech dialogue LM pairing Temporal + Depth Transformers, Inner Monologue text prefixing, and the 12.5 Hz Mimi Split-RVQ codec.",
+      "parts": [
+        6
+      ],
+      "chapters": [
+        23
+      ]
+    }
+  ]
+}

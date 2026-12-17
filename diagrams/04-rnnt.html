@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RNN-Transducer (RNN-T) Streaming Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #f5f5f5;
+      --color-ink: #2d3142;
+      --color-muted: #4f5d75;
+      --color-soft: #5a6580;
+      --color-rule: rgba(45,49,66,0.12);
+      --color-accent: #bf4520;
+      --color-link: #2e5aa8;
+      --font-sans: 'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, Menlo, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh; padding: 3rem 2rem; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.6rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.75rem, 3vw + 0.75rem, 2.35rem); font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 0.5rem; }
+    .subtitle { font-size: 0.95rem; line-height: 1.55; color: var(--color-muted); max-width: 70ch; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1184px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+    .cards { display: grid; grid-template-columns: 1fr 1.1fr 0.9fr; gap: 1rem; margin-top: 1.75rem; }
+    @media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: #ffffff; border-radius: 6px; border: 1px solid var(--color-rule); padding: 1.25rem; }
+    .card-eyebrow { font-family: var(--font-mono); font-size: 0.625rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-soft); margin-bottom: 0.5rem; }
+    .card-header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.875rem; padding-bottom: 0.75rem; border-bottom: 1px solid rgba(45,49,66,0.08); }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.ink { background: var(--color-ink); }
+    .card-dot.coral { background: var(--color-accent); }
+    .card-dot.link { background: var(--color-link); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; color: var(--color-ink); }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.55; }
+    .card li { margin-bottom: 0.35rem; padding-left: 0.9rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(45,49,66,0.28); font-size: 0.75rem; }
+    .footer { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--color-rule); font-family: var(--font-mono); font-size: 0.72rem; color: var(--color-soft); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <p class="header-eyebrow">Architecture · Chapter 9 Streaming Sequence Transduction</p>
+      <h1>RNN-Transducer (RNN-T): Lattice Joint Streaming ASR</h1>
+      <p class="subtitle">Replaces CTC's conditional independence assumption with an autoregressive prediction network fused in a 2D (T &times; U+1) alignment lattice for frame-synchronous low-latency transcription.</p>
+    </header>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1184 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="rnnt-arch-title rnnt-arch-desc">
+        <title id="rnnt-arch-title">RNN-Transducer Streaming Architecture</title>
+        <desc id="rnnt-arch-desc">Dataflow from causal acoustic encoder f_t and autoregressive prediction network g_u into the RNN-T Joint Network, generating the T by U+1 probability lattice emitting either blanks to advance time or tokens to update text state.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Zones -->
+        <rect x="44" y="48" width="528" height="356" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="60" y="52" width="224" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="172" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">ACOUSTIC &amp; LM ENCODERS</text>
+
+        <rect x="600" y="48" width="540" height="356" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="616" y="52" width="236" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="734" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">JOINT LATTICE &amp; TRANSITIONS</text>
+
+        <!-- Arrows -->
+        <line x1="256" y1="140" x2="320" y2="140" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="266" y="120" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="288" y="129" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CHUNKS</text>
+
+        <line x1="256" y1="324" x2="320" y2="324" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="266" y="304" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="288" y="313" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Y_&lt;U</text>
+
+        <!-- Acoustic Encoder (x=544, y=140) -> Joint Network (top/left upper port y=212) -->
+        <path d="M 544,140 H 584 Q 592,140 592,148 V 204 Q 592,212 600,212 H 628" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <rect x="572" y="164" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="592" y="173" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">F_T</text>
+
+        <!-- Prediction Network (x=544, y=324) -> Joint Network (lower port y=252) -->
+        <path d="M 544,324 H 584 Q 592,324 592,316 V 260 Q 592,252 600,252 H 628" fill="none" stroke="#2e5aa8" stroke-width="1.4" marker-end="url(#arrow-link)"/>
+        <rect x="572" y="288" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="592" y="297" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">G_U</text>
+
+        <!-- Joint Network (x=820, y=232) -> split cleanly right to Transition 7 (y=140) and Transition 8 (y=324) -->
+        <path d="M 820,216 H 864 Q 872,216 872,208 V 148 Q 872,140 880,140 H 904" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="852" y="164" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="872" y="173" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">BLANK</text>
+
+        <path d="M 820,248 H 864 Q 872,248 872,256 V 316 Q 872,324 880,324 H 904" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <rect x="852" y="288" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="872" y="297" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">TOKEN</text>
+
+        <!-- Return feedback arc from Emit Token (bottom y=368) back to Y_<u (bottom y=368) below boxes -->
+        <path d="M 1012,368 V 388 Q 1012,396 1004,396 H 168 Q 160,396 160,388 V 368" fill="none" stroke="#2e5aa8" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <rect x="524" y="380" width="128" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="588" y="389" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">UPDATE LM CACHE</text>
+
+        <!-- Left Nodes -->
+        <rect x="64" y="96" width="192" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="96" width="192" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="72" y="104" width="52" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="98" y="113" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">STREAM</text>
+        <text x="160" y="140" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Log-Mel Chunks</text>
+        <text x="160" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">live 40–160 ms buffers</text>
+
+        <rect x="320" y="96" width="224" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="320" y="96" width="224" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="328" y="104" width="60" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="358" y="113" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">ACOUSTIC</text>
+        <text x="432" y="140" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Causal Conformer Enc</text>
+        <text x="432" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">emits acoustic state f_t</text>
+
+        <rect x="64" y="280" width="192" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="280" width="192" height="88" rx="6" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="72" y="288" width="52" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="98" y="297" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">HISTORY</text>
+        <text x="160" y="324" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Non-Blank History</text>
+        <text x="160" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">y_0 .. y_{u-1} (no blanks)</text>
+
+        <rect x="320" y="280" width="224" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="320" y="280" width="224" height="88" rx="6" fill="#ffffff" stroke="#2e5aa8" stroke-width="1.2"/>
+        <rect x="328" y="288" width="60" height="12" rx="2" fill="transparent" stroke="rgba(46,90,168,0.45)" stroke-width="0.8"/>
+        <text x="358" y="297" fill="#2e5aa8" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">PREDICTOR</text>
+        <text x="432" y="324" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">LSTM Prediction Net</text>
+        <text x="432" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">auto-regressive state g_u</text>
+
+        <!-- Joint Center Focal Box (x=628, y=184, w=192, h=96) -->
+        <rect x="628" y="184" width="192" height="96" rx="6" fill="#f5f5f5"/>
+        <rect x="628" y="184" width="192" height="96" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.4"/>
+        <rect x="636" y="192" width="64" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="668" y="201" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">FOCAL JOINT</text>
+        <text x="724" y="228" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">RNN-T Joint + Lattice</text>
+        <text x="724" y="248" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tanh(f_t + g_u) -&gt; T&times;(U+1)</text>
+        <text x="724" y="264" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2D forward-backward loss</text>
+
+        <!-- Right Output Boxes -->
+        <rect x="904" y="96" width="212" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="904" y="96" width="212" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="912" y="104" width="60" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="942" y="113" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">TIME +1</text>
+        <text x="1010" y="140" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Blank Step: t -&gt; t + 1</text>
+        <text x="1010" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">advance audio; keep g_u</text>
+
+        <rect x="904" y="280" width="212" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="904" y="280" width="212" height="88" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="912" y="288" width="60" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="942" y="297" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">EMIT Y_U</text>
+        <text x="1010" y="324" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Emit Text: u -&gt; u + 1</text>
+        <text x="1010" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">stream token now; stay on t</text>
+
+        <!-- Legend -->
+        <line x1="44" y1="432" x2="1140" y2="432" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="44" y="456" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="124" y="448" width="16" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="148" y="458" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, sans-serif">Acoustic Frame Path</text>
+        <rect x="292" y="448" width="16" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="316" y="458" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, sans-serif">Joint Lattice &amp; Token Emission</text>
+        <rect x="524" y="448" width="16" height="12" rx="2" fill="#ffffff" stroke="#2e5aa8" stroke-width="1"/>
+        <text x="548" y="458" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, sans-serif">Autoregressive Predictor Loop</text>
+      </svg>
+    </div>
+
+    <section class="cards">
+      <article class="card">
+        <p class="card-eyebrow">WHY NOT CTC ALONE?</p>
+        <div class="card-header">
+          <span class="card-dot ink"></span>
+          <h3>Breaking Conditional Independence</h3>
+        </div>
+        <ul>
+          <li>CTC predicts each frame independently given audio alone</li>
+          <li>RNN-T adds a lightweight internal LSTM LM prediction network</li>
+          <li>Joint network fuses acoustic evidence f_t + linguistic prior g_u</li>
+        </ul>
+      </article>
+      <article class="card">
+        <p class="card-eyebrow">2D LATTICE TRANSDUCTION</p>
+        <div class="card-header">
+          <span class="card-dot coral"></span>
+          <h3>Time-Synchronous Exact Streaming</h3>
+        </div>
+        <ul>
+          <li>Vertical steps (t,u)-&gt;(t+1,u) emit blank when audio finishes a cue</li>
+          <li>Horizontal steps (t,u)-&gt;(t,u+1) emit multiple symbols per frame</li>
+          <li>Cap max symbols per step (e.g. 4) to prevent runaway greedy loops</li>
+        </ul>
+      </article>
+      <article class="card">
+        <p class="card-eyebrow">PRODUCTION VOICE STACK</p>
+        <div class="card-header">
+          <span class="card-dot link"></span>
+          <h3>FastEmit &amp; Endpointing</h3>
+        </div>
+        <ul>
+          <li>Conformer + RNN-T powers low-latency mobile dictation &amp; voice agents</li>
+          <li>Blank-skipping beam search speeds inference across silent pauses</li>
+          <li>Predicts exact frame alignments directly inside streaming buffers</li>
+        </ul>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>Learn Speech AI · Chapter 9 Architecture Diagram</span>
+      <span>Primary sources verified in docs/REFERENCES.md (Graves 2012 · Gulati et al. 2020 · torchaudio.functional.rnnt_loss)</span>
+    </footer>
+  </div>
+</body>
+</html>
