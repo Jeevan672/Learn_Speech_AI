@@ -90,10 +90,10 @@ Compare Chapter 20's cascaded voice bot (`VAD -> ASR -> LLM -> TTS`, blind to ov
 
 At every `80 ms` tick $t = 0, 1, \dots, T-1$:
 1. The **user stream** (`user_audio_codes [B, K, T]`) arrives continuously—even while the system is actively speaking!
-2. The **system stream** maintains both **Inner Monologue text IDs** (`system_text_ids [B, T]`, shifted time-aligned with audio) and **system audio codes** (`system_audio_codes [B, K, T]`).
-3. At each step $t$, embeddings from **all active streams** sum cleanly at the **Temporal Transformer** input:
+2. Inside `DualStreamTemporalDepthLM.forward`, the **system stream** (`system_text_ids [B, T]` and `system_audio_codes [B, K, T]`) is shifted **strictly right by `1` frame** (`bos_text_id=0` / `pad_audio_id=0` at `t=0`) before entering the **Temporal Transformer** so frame $t$ cannot leak target system text/audio tokens into `text_logits[:, t]` or `h_temporal[:, t]`!
+3. At each step $t$, embeddings from **observed user audio at $t$** plus **previous-step system state ($t - 1$)** sum cleanly at the **Temporal Transformer** input:
 
-$$e_t = E_{\text{text}}(w_t) + \sum_{q=0}^{K-1} E_{q}^{\text{sys}}(a_{q,t}^{\text{sys}}) + \sum_{q=0}^{K-1} E_{q}^{\text{usr}}(a_{q,t}^{\text{usr}})$$
+$$e_t = E_{\text{text}}(w_{t-1}^{\text{sys}}) + \sum_{q=0}^{K-1} E_{q}^{\text{sys}}(a_{q,t-1}^{\text{sys}}) + \sum_{q=0}^{K-1} E_{q}^{\text{usr}}(a_{q,t}^{\text{usr}})$$
 
 Because $e_t$ listens simultaneously to user audio tokens $a_{:,t}^{\text{usr}}$ while generating system tokens $a_{:,t}^{\text{sys}}$, interrupting mid-sentence (`barge-in`) or outputting natural conversational backchannels happens **end-to-end inside Transformer self-attention weights** with zero brittle silence-timeout heuristics!
 
@@ -113,7 +113,7 @@ How can Moshi generate `1 text token + 8 audio codebooks = 9 tokens` per `80 ms`
 <li>Every Temporal self-attention layer applies upper-triangular mask \(-\infty\) for queries \(t &lt; s\).</li>
 <li>The Depth Transformer flattens batch and frame axes together into <code>[B * T, K, d_depth]</code>—sharing <em>zero</em> cross-frame attention keys or queries!</li>
 </ol>
-<p>Perturbing arbitrary future user barge-in frames <code>user_audio_codes[:, :, t &gt;= t_cut]</code> produces <strong>exact <code>0.0</code> max logit difference</strong> across both <code>text_logits[:, :t_cut]</code> and <code>audio_logits[:, :, :t_cut]</code>, guaranteeing real-time stream safety.</p>
+<p>Perturbing arbitrary future user barge-in frames <code>user_audio_codes[:, :, t &gt;= t_cut]</code> produces <strong>exact <code>0.0</code> max logit difference</strong> across both <code>text_logits[:, :t_cut]</code> and <code>audio_logits[:, :, :t_cut]</code>. Furthermore, because Temporal inputs are shifted right by 1 step, perturbing target <code>system_text_ids[:, t]</code> or <code>system_audio_codes[:, :, t]</code> leaves <code>text_logits[:, t]</code> unchanged (and perturbing <code>system_audio_codes[:, q:, t]</code> leaves <code>audio_logits[:, :q+1, t]</code> unchanged) with zero same-frame target leakage!</p>
 </div>
 </details>
 
@@ -125,7 +125,7 @@ Suppose you deploy a Moshi-style model unchanged—using an **English-heavy GPT/
 
 1. **The `3×` UTF-8 Byte Lag Trap (`Ch. 7–8`):**
    - Look at Telugu `"నమస్కారం"` spoken quickly across **`0.8 s` (`10` frames at `12.5 Hz`)**:
-     - Under naive **UTF-8 Byte-BPE fallback**, `"నమస్కారం"` contains `8` Unicode scalars totaling **`24` UTF-8 bytes**! Squeezing `24` text byte tokens into `10` Inner Monologue slots yields **`2.40` text tokens per audio frame**—impossible when Moshi emits at most **1 text slot (`<pad>` or subword) per `80 ms` frame**! Inner Monologue text falls permanently behind live audio (`text-audio desynchronization`), stalling response generation!
+     - Under naive **unmerged UTF-8 bytes** (the upper bound before learned byte-BPE merges), `"నమస్కారం"` contains `8` Unicode scalars totaling **`24` raw UTF-8 bytes** (`2.40` bytes per `80 ms` slot)! While an actual byte-BPE tokenizer merges frequent byte pairs below raw byte count, an English-centric tokenizer lacking Indic merges still stretches Indic words far past Moshi's **1 text slot (`<pad>` or subword) per `80 ms` frame**, risking text-audio desynchronization—so measure token density on your exact target tokenizer!
    - Under an **Indic-balanced SentencePiece Unigram vocabulary** (`64k` vocab tuned jointly on EN + HI + TE scripts, [`kudo-sentencepiece-2018`](https://arxiv.org/abs/1808.06226)):
      - `"నమస్కారం"` compresses cleanly to **`1–2` subword tokens** (`<= 0.20 tokens/frame`!), leaving generous `<pad>` breathing frames between spoken syllables—just like English!
 2. **NFC Canonical Normalization Before Inner Monologue Loss (`Ch. 8`):**
@@ -187,9 +187,9 @@ uv run python labs/part_06/chapter_23_full_duplex.py --demo
    - Acoustic `Q1..Q7`: $12.5 \times 7 \times 11 = \mathbf{962.5\text{ bps}}$  
    - **Total:** $137.5 + 962.5 = \mathbf{1{,}100\text{ bps}} = \mathbf{1.1\text{ kbps}}$.  
    Uncompressed `24 kHz`, `16`-bit PCM uses $24{,}000 \times 16 = 384{,}000\text{ bps}$ (`384 kbps`), yielding compression ratio $\frac{384{,}000}{1{,}100} = \mathbf{349.1\times}$!
-10. **Q:** *(Calculation — Frame Latency & Indic Inner Monologue Slot Budget)* Under `12.5 Hz` Mimi frames (`80 ms` causal frame + `2`-frame acoustic delay) plus `35 ms` GPU forward latency, compute theoretical end-to-end duplex latency. If a Telugu phrase `"నమస్కారం అండి"` (`13` Unicode scalars, `37` UTF-8 bytes) spans `1.2 s` of speech, compare text tokens/frame under raw UTF-8 bytes vs. a `3`-token Telugu SentencePiece encoding.  
+10. **Q:** *(Calculation — Frame Latency & Indic Inner Monologue Slot Budget)* Under `12.5 Hz` Mimi frames (`80 ms` causal frame + `2`-frame acoustic delay) plus `35 ms` GPU forward latency, compute theoretical end-to-end duplex latency. If a Telugu phrase `"నమస్కారం అండి"` (`13` Unicode scalars, `37` UTF-8 bytes) spans `1.2 s` of speech, compare text tokens/frame under unmerged raw UTF-8 bytes (upper bound before learned BPE merges) vs. a `3`-token Telugu SentencePiece encoding.  
     **A:** Total theoretical duplex latency $= 80\text{ ms} + (2 \times 80\text{ ms}) + 35\text{ ms} = 240 + 35 = \mathbf{275\text{ ms}}$ (or **`160 ms`** algorithmic floor at `1`-frame delay before GPU compute). Over `1.2 s × 12.5 Hz = 15` audio frames:  
-    - UTF-8 bytes require $37 / 15 = \mathbf{2.47\text{ tokens/frame}}$ (**overflows single-slot frames!**)  
+    - Unmerged UTF-8 bytes require $37 / 15 = \mathbf{2.47\text{ slots/frame}}$ (illustrating why an English-centric tokenizer without native Indic merges overflows single-slot frames; verify on your exact tokenizer!)  
     - SentencePiece (`3` subwords) requires $3 / 15 = \mathbf{0.20\text{ tokens/frame}}$ (fits cleanly inside `12.5 Hz` Inner Monologue alignment with `12` `<pad>` idle frames).
 
 ---

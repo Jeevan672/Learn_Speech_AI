@@ -20,17 +20,42 @@ def _levenshtein_distance(seq_a: list[str], seq_b: list[str]) -> int:
     return dp[n]
 
 
-def word_error_rate(reference: str, hypothesis: str) -> float:
-    """Compute Word Error Rate (WER = (S + D + I) / N_ref)."""
+def word_error_counts(reference: str, hypothesis: str) -> tuple[int, int]:
+    """Return ``(edit_distance, ref_word_count)`` for one utterance."""
     ref_words = reference.strip().split()
     hyp_words = hypothesis.strip().split()
-    if not ref_words:
-        return 0.0 if not hyp_words else 1.0
-    return _levenshtein_distance(ref_words, hyp_words) / float(len(ref_words))
+    return _levenshtein_distance(ref_words, hyp_words), len(ref_words)
 
 
-def character_error_rate(reference: str, hypothesis: str, ignore_spaces: bool = False) -> float:
-    """Compute Character Error Rate (CER), critical for agglutinative scripts (ta, te)."""
+def word_error_rate(reference: str, hypothesis: str) -> float:
+    """Compute Word Error Rate (WER = (S + D + I) / N_ref) for one utterance."""
+    edits, n_ref = word_error_counts(reference, hypothesis)
+    if n_ref == 0:
+        return 0.0 if edits == 0 else 1.0
+    return edits / float(n_ref)
+
+
+def corpus_word_error_rate(references: list[str], hypotheses: list[str]) -> float:
+    """Compute true corpus-level WER: ``sum(S + D + I) / sum(N_ref)`` across utterances."""
+    if len(references) != len(hypotheses):
+        raise ValueError("references and hypotheses must have matching length")
+    if not references:
+        return 0.0
+    total_edits = 0
+    total_words = 0
+    for ref, hyp in zip(references, hypotheses, strict=True):
+        edits, n_ref = word_error_counts(ref, hyp)
+        total_edits += edits
+        total_words += n_ref
+    if total_words == 0:
+        return 0.0 if total_edits == 0 else 1.0
+    return total_edits / float(total_words)
+
+
+def character_error_counts(
+    reference: str, hypothesis: str, ignore_spaces: bool = False
+) -> tuple[int, int]:
+    """Return ``(edit_distance, ref_char_count)`` for one utterance."""
     ref_str = reference.strip()
     hyp_str = hypothesis.strip()
     if ignore_spaces:
@@ -38,9 +63,34 @@ def character_error_rate(reference: str, hypothesis: str, ignore_spaces: bool = 
         hyp_str = hyp_str.replace(" ", "")
     ref_chars = list(ref_str)
     hyp_chars = list(hyp_str)
-    if not ref_chars:
-        return 0.0 if not hyp_chars else 1.0
-    return _levenshtein_distance(ref_chars, hyp_chars) / float(len(ref_chars))
+    return _levenshtein_distance(ref_chars, hyp_chars), len(ref_chars)
+
+
+def character_error_rate(reference: str, hypothesis: str, ignore_spaces: bool = False) -> float:
+    """Compute Character Error Rate (CER), critical for agglutinative scripts (ta, te)."""
+    edits, n_ref = character_error_counts(reference, hypothesis, ignore_spaces=ignore_spaces)
+    if n_ref == 0:
+        return 0.0 if edits == 0 else 1.0
+    return edits / float(n_ref)
+
+
+def corpus_character_error_rate(
+    references: list[str], hypotheses: list[str], ignore_spaces: bool = False
+) -> float:
+    """Compute true corpus-level CER: ``sum(char_edits) / sum(ref_chars)`` across utterances."""
+    if len(references) != len(hypotheses):
+        raise ValueError("references and hypotheses must have matching length")
+    if not references:
+        return 0.0
+    total_edits = 0
+    total_chars = 0
+    for ref, hyp in zip(references, hypotheses, strict=True):
+        edits, n_ref = character_error_counts(ref, hyp, ignore_spaces=ignore_spaces)
+        total_edits += edits
+        total_chars += n_ref
+    if total_chars == 0:
+        return 0.0 if total_edits == 0 else 1.0
+    return total_edits / float(total_chars)
 
 
 def real_time_factor(processing_sec: float, audio_sec: float) -> float:

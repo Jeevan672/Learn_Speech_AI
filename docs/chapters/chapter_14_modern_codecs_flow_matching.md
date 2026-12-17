@@ -13,7 +13,7 @@ By the end of Chapter 14, you will understand—conceptually and in PyTorch code
 1. Why single-codebook Vector Quantization fails audio fidelity, and how **Residual Vector Quantization (RVQ)** inside **SoundStream** ([Zeghidour et al., 2021](https://arxiv.org/abs/2107.03312)) and **EnCodec** ([Défossez et al., 2022](https://arxiv.org/abs/2210.13438)) compresses speech hierarchically via $R = f_{\text{frame}} N_q \log_2 V$ bps.
 2. How the **Straight-Through Estimator (STE)** passes clean gradients past non-differentiable `argmin` codebook lookups.
 3. How **VALL-E** ([Wang et al., 2023](https://arxiv.org/abs/2301.02111)) splits RVQ synthesis into **Autoregressive (AR) Stage-0 prosody** + **Non-Autoregressive (NAR) acoustic detail**.
-4. Why **Conditional Flow Matching** ([Lipman et al., 2022](https://arxiv.org/abs/2210.02747)) straightens curved diffusion paths so **Matcha-TTS** ([Mehta et al., 2023](https://arxiv.org/abs/2309.03199)) and **F5-TTS / IndicF5** ([Chen et al., 2024](https://arxiv.org/abs/2410.06885); [AI4Bharat IndicF5](https://github.com/AI4Bharat/IndicF5)) generate crisp studio speech in just `4–16` fast ODE steps!
+4. Why **Conditional Flow Matching** ([Lipman et al., 2022](https://arxiv.org/abs/2210.02747)) straightens probability paths so **Matcha-TTS** ([Mehta et al., 2023](https://arxiv.org/abs/2309.03199)) and **F5-TTS / IndicF5** ([Chen et al., 2024](https://arxiv.org/abs/2410.06885); [AI4Bharat IndicF5](https://github.com/AI4Bharat/IndicF5)) synthesize speech in **`4–16` ODE evaluations**—with final naturalness depending jointly on architecture, solver choice, training data, and step count!
 
 ---
 
@@ -164,7 +164,7 @@ uv run python labs/part_03/chapter_14_modern_tts.py --demo
 ## 5. Guided Exercises (Codebooks → Vector Fields → ODE)
 
 1. **RVQ Bitrate vs. Reconstruction Sweep:** Run `TinyNeuralCodec` adjusting `n_quantizers` in `[1, 2, 4, 8]` on a synthetic formant utterance. Log theoretical `bitrate_bps` and verify residual norm shrinks stage by stage.
-2. **Trace VALL-E AR vs. NAR Forward Passes:** Run `CodecLanguageModel.forward_ar` vs `forward_nar_stage` and count sequence dependencies. Explain why NAR executes `N_q - 1` steps in constant time per stage!
+2. **Trace VALL-E AR vs. NAR Forward Passes:** Run `CodecLanguageModel.forward_ar` vs `forward_nar_stage` and count sequential dependencies. Explain why NAR uses a fixed `N_q - 1` sequential stage count (independent of sequence length `T`), even though per-stage attention compute still grows with `T`!
 3. **CFM Step Count & Midpoint Stability:** Train `ConditionalFlowMatcher.compute_loss` for `150` mini-steps fitting a structured synthetic Mel target `(1, 16, 12)` and sample with `n_steps = 2, 4, 8, 16`. Observe convergence toward target Mel as ODE steps refine.
 
 ---

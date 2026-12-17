@@ -18,6 +18,7 @@ from speech_ai.phase2_asr.finetune import (
     count_trainable_parameters,
     ctc_prefix_beam_search,
     inject_lora,
+    injected_lora_modules,
 )
 from speech_ai.phase2_asr.multilingual import (
     CHECKPOINT_LANGUAGE_SUPPORT,
@@ -98,6 +99,7 @@ __all__ = [
     "hubert_masked_ce_loss",
     "infonce_contrastive_loss",
     "inject_lora",
+    "injected_lora_modules",
     "mixed_script_cer",
     "rnnt_greedy_decode",
     "rnnt_loss_from_scratch",

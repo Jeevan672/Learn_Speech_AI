@@ -48,13 +48,14 @@ def extract_segment_speaker_embeddings(
     speaker_encoder: SpeakerEncoder | None = None,
     use_acoustic_stats: bool = True,
 ) -> np.ndarray:
-    """Compute unit-norm speaker embeddings ``(K, D)`` for VAD speech segments.
+    """Compute unit-norm segment descriptors ``(K, D)`` for VAD speech segments.
 
-    When ``use_acoustic_stats`` is True (default for untrained demos), extracts a compact
-    spectral-envelope + pitch descriptor (log-Mel mean/std + voiced F0 statistics) so
-    distinct speakers separate reliably without requiring pre-trained checkpoint weights.
-    When False (or paired with a trained ``speaker_encoder``), runs the neural
-    ``SpeakerEncoder`` from Part III.
+    When ``use_acoustic_stats`` is True (default), extracts a **handcrafted acoustic-feature
+    diarization baseline** (log-Mel mean/std + voiced F0 statistics). Note that acoustic
+    statistics reflect pitch, microphone, and room acoustics as well as speaker identity and
+    are NOT equivalent to pretrained neural embeddings (e.g., ECAPA-TDNN); single-label
+    clustering also does not handle overlapping multi-speaker speech. Set
+    ``use_acoustic_stats=False`` and pass a trained ``speaker_encoder`` for neural d-vectors.
     """
     if not segments_sec:
         dim = 83 if use_acoustic_stats else 64

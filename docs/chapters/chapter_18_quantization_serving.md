@@ -30,7 +30,7 @@ Q_{o,i} &= \text{clip}\!\left(\text{round}\!\left(\frac{W_{o,i}}{s_o}\right), -1
 \end{aligned}
 $$
 
-*(Clamping the row maximum below by $\epsilon = 10^{-8}$ prevents division-by-zero on dead all-zero rows.)* Notice the important engineering distinction between storage and compute: portable eager `Int8QuantizedLinear` delivers `~3.8x` weight-memory compression and deterministic numerical verification anywhere, while actual wall-clock inference speedups require dispatching packed integer weights to fused INT8 GEMM kernels (`ONNX Runtime`, `torchao`, or `qnnpack`).
+*(Clamping the row maximum below by $\epsilon = 10^{-8}$ prevents division-by-zero on dead all-zero rows.)* Notice the critical distinction between **INT8 weight storage** and **INT8 compute kernels**: portable `Int8QuantizedLinear` is an **INT8 weight-storage demonstration** that dequantizes `int8` weights back to `fp32` before calling `F.linear()`—it gives `~3.8x` storage compression and numerical verification anywhere, while actual wall-clock latency speedups require dispatching packed integers to fused INT8 GEMM kernels (`ONNX Runtime`, `torchao`, or `qnnpack`) and benchmarking end-to-end against `FP16`/`FP32`.
 
 > **Why Per-Channel Scales Beat Per-Tensor Scales:** Different output heads in attention and Conformer layers have wildly different magnitudes (`10x` spread). One shared tensor scale crushes quiet channels into `-1/0/+1`, whereas per-row scales keep almost full 8-bit dynamic range per neuron at negligible overhead!
 
@@ -76,10 +76,10 @@ Suppose requests arrive in order `['r1': 200, 'r2': 20, 'r3': 30]` (`250` real a
 
 | Class / Function | Input Signature & Shapes | Output Signature & Shapes | Safety / Serving Guarantee |
 |---|---|---|---|
-| **`Int8QuantizedLinear.from_float`** | `nn.Linear(in_f, out_f)` | `q_weight [out_f, in_f]` (`int8`), `weight_scale [out_f]` (`fp32`) | Exposes `.weight` property for PyTorch `MultiheadAttention` fast-path parity |
+| **`Int8QuantizedLinear.from_float`** | `nn.Linear(in_f, out_f)` | `q_weight [out_f, in_f]` (`int8`), `weight_scale [out_f]` (`fp32`) | **INT8 weight-storage demo** (dequantizes to FP32 `F.linear`); exposes `.weight` for MHA parity |
 | **`quantize_model_int8`** | `nn.Module` | `(q_model, stats_dict)` | Copies model safely; reports `fp32_bytes`, `int8_bytes`, `compression_ratio`, `mean_weight_mae` |
-| **`DynamicBatchQueue.pop_batch`** | Queued `(T_i, D)` items | `(ids, padded_batch [B, T_max, D], lengths [B])` | Length-sorted dispatch order minimizing short/long tail stalling |
-| **`SpeechServiceRouter` / `create_fastapi_app`** | REST WAV len or WS byte chunks | Health/metrics Prometheus text or HTTP `400` / JSON partials | Thread-locked `ProductionInferenceMetrics` with lazy `[prod]` FastAPI import |
+| **`DynamicBatchQueue.pop_batch`** | Queued `(T_i, D)` items | `(ids, padded_batch [B, T_max, D], lengths [B])` | **Dynamic batching demo** sorting lengths in memory (prod adds timeouts/backpressure) |
+| **`SpeechServiceRouter` / `create_fastapi_app`** | REST metadata/`waveform` or WS bytes | Health/metrics Prometheus text or HTTP `400` / JSON partials | **Serving scaffold** (`mode="scaffold"` telemetry unless `transcribe_fn` attached) + bounded rolling history (`deque`) |
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 198" role="img" aria-labelledby="fig-ch18-srv-title fig-ch18-srv-desc" xmlns="http://www.w3.org/2000/svg">
@@ -130,9 +130,8 @@ Suppose requests arrive in order `['r1': 200, 'r2': 20, 'r3': 30]` (`250` real a
 
 ## 3. HTTP REST, WebSocket Streaming & Telemetry
 
-- **Upload Inference (`POST /v1/transcribe`):** Accepts batch audio uploads, validates payload duration (`HTTP 400` on empty/bad audio), and logs `errors_total` vs. `requests_total`.
-- **Full-Duplex WebSockets (`WS /v1/stream-asr`):** Keeps one persistent TCP socket open so clients stream `80–160 ms` PCM chunks (`Ch. 9`) and immediately receive JSON partials without per-chunk TLS/HTTP handshake overhead.
-- **Prometheus Telemetry (`ProductionInferenceMetrics`):** Thread-safe locks guard request counters, audio-seconds throughput, and `p50/p95/p99` gauges exposed cleanly on `GET /metrics`.
+- **Serving Scaffold (`POST /v1/transcribe` & `WS /v1/stream-asr`):** By default (`transcribe_fn=None`), `SpeechServiceRouter` and `create_fastapi_app` act as an API **serving scaffold** (`"mode": "scaffold"`): validating payload size/sample rate (`HTTP 400` on empty/bad input), timing requests, and echoing chunk metadata over WebSockets. Attaching a real `transcribe_fn(waveform, sample_rate)` + passing `"waveform"` switches `/v1/transcribe` to `"mode": "asr"` with real transcripts!
+- **Bounded Prometheus Telemetry (`ProductionInferenceMetrics`):** Thread-safe locks guard request counters, audio-seconds throughput, and `p50/p95/p99` gauges exposed on `GET /metrics`, storing latencies in a **bounded rolling `collections.deque(maxlen=max_latency_history)`** (`10,000` default) so server memory stays strictly constant over millions of requests!
 
 ---
 

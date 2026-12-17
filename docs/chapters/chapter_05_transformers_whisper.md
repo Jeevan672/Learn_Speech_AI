@@ -20,7 +20,7 @@ By the end of Chapter 5, you will understand deeply—in geometric intuition, co
 
 ## 1. Beyond Fixed Lattices: Why Attention-Based Encoder–Decoder Replaced Rigid Alignment
 
-In Chapter 4, CTC solved unsegmented speech cleanly—yet paid two subtle prices: frame predictions could not explicitly condition on prior decoded tokens, and translating across languages where word order flips (like Hindi verb-final grammar `मैंने खाना खाया` $\to$ English `"I ate food"`) broke CTC's strict left-to-right monotonic alignment altogether!
+In Chapter 4, CTC solved unsegmented speech cleanly—yet paid two subtle prices: frame predictions could not explicitly condition on prior decoded tokens via an internal autoregressive LM, and **cross-lingual speech translation** across languages whose word order differs (like translating spoken Hindi verb-final grammar `मैंने खाना खाया` into English SVO `"I ate food"`) breaks strict left-to-right monotonic alignment altogether! Note the distinction: ordinary **monolingual Hindi ASR** follows spoken word order and works cleanly with CTC's monotonic paths, whereas **speech-to-text translation (`hi -> en`)** requires non-monotonic cross-frame reordering!
 
 **Attention-Based Encoder–Decoder (AED)** speech recognition—pioneered by *Listen, Attend and Spell* ([Chan et al., 2016](https://arxiv.org/abs/1508.01211)) and scaled cleanly to pure Transformers ([Vaswani et al., 2017](https://arxiv.org/abs/1706.03762))—takes a completely different philosophy:
 
@@ -195,8 +195,8 @@ uv run python labs/part_02/chapter_05_whisper.py --demo
 
 ## 7. Self-Check Quiz (10 Questions With Worked Answers)
 
-1. **Q:** Why can Whisper naturally handle word reordering when translating Hindi audio (`मैंने खाना खाया`) straight to English (`"I ate food"`), whereas raw CTC cannot?  
-   **A:** CTC enforces strict monotonic alignment (`frame t -> output step`), whereas Whisper's decoder cross-attention reads globally across all encoder frames in arbitrary order.
+1. **Q:** Why can Whisper naturally handle **speech translation** word reordering (translating spoken Hindi `मैंने खाना खाया` into English `"I ate food"`), whereas raw CTC cannot—while monolingual Hindi ASR works cleanly under CTC?  
+   **A:** Monolingual ASR preserves spoken word order and satisfies monotonic alignment, whereas `hi -> en` speech translation requires reordering verb-final clauses relative to the spoken audio; Whisper's decoder cross-attention reads globally across encoder frames in arbitrary order.
 2. **Q:** Why does `MultiHeadAttention` divide $Q K^\top$ by $\sqrt{d_k}$ before `softmax`?  
    **A:** Variance of a `d_k`-dimensional unit dot product scales as $d_k$; dividing by $\sqrt{d_k}$ stabilizes variance back to `1.0` so `softmax` does not saturate into near-zero gradients.
 3. **Q:** What happens to decoder training if you omit the upper-triangular causal `attn_mask` inside `SpeechDecoderLayer`?  

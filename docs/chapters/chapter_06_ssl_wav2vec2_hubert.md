@@ -14,7 +14,7 @@ By the end of Chapter 6, you will understand—first physically and conceptually
 1. Why transcribing `10,000` hours manually stalls low-resource ASR—and how **Self-Supervised Learning (SSL)** pretrains deep encoders directly from raw unlabeled speech alone.
 2. Why naïve MSE waveform masking fails—and how **contiguous time-span masking** (`~200 ms`) over discrete acoustic codes learns phonetic structure cleanly.
 3. Exact `ConvFeatureEncoder` `(5, 2, 2, 2, 2, 2, 2)` output-length & **receptive-field arithmetic** (`400` samples = `25 ms` window sliding every `320` samples = `20 ms`), plus concrete **InfoNCE contrastive loss** & **Gumbel codebook diversity entropy** arithmetic.
-4. How **HuBERT** replaces Gumbel/InfoNCE with offline **k-means + masked cross-entropy**, and why **middle Transformer layers** outperform top layers for downstream Indic transfer (**XLS-R**).
+4. How **HuBERT** replaces Gumbel/InfoNCE with offline **k-means + masked cross-entropy**, and why **intermediate Transformer layers** often transfer better than top layers for downstream ASR (depending on pretraining domain, language mix, and benchmark).
 
 ---
 
@@ -22,7 +22,7 @@ By the end of Chapter 6, you will understand—first physically and conceptually
 
 Supervised Transformer and Conformer models are extraordinarily hungry: achieving strong WER from scratch takes thousands of hours of human-transcribed audio. While English enjoys massive curated benchmarks, transcribing `1` hour of noisy, multi-accent regional Hindi or Telugu speech accurately takes `5–10` hours of skilled linguist time!
 
-Yet the world holds millions of hours of *unlabeled* broadcasts, lectures, podcasts, and voice clips. **Self-Supervised Speech Representation Learning (SSL)** steals BERT's core intuition: *hide spans of the audio itself and train a deep encoder to deduce what belongs inside the masked gap from context!* Once pretrained across thousands of hours, a lightweight CTC linear head (`Ch. 4`) trained on just **`10` minutes to `1` hour** of labeled audio yields competitive speech recognition!
+Yet the world holds millions of hours of *unlabeled* broadcasts, lectures, podcasts, and voice clips. **Self-Supervised Speech Representation Learning (SSL)** steals BERT's core intuition: *hide spans of the audio itself and train a deep encoder to deduce what belongs inside the masked gap from context!* In published Wav2Vec 2.0 / HuBERT benchmarks (e.g., LibriSpeech with LM decoding), fine-tuning a CTC linear head on **`10` minutes to `1` hour** of labeled audio reached strong low-resource ASR results—though real-world accuracy still depends heavily on domain match, language coverage, benchmark difficulty, and language-model decoding!
 
 ---
 
@@ -143,16 +143,16 @@ While Wav2Vec 2.0 pushed speech SSL forward, balancing InfoNCE temperature, Gumb
 2. **Masked-Only CE Loss ([`hubert_masked_ce_loss`](../../src/speech_ai/phase2_asr/ssl_features.py)):** Predict unit IDs **strictly over masked indices** (`logits[mask_indices]`), ignoring unmasked positions so the Transformer cannot shortcut via identity copying!
 3. **Iteration 2 (Self-Bootstrapping):** Cluster *intermediate Transformer hidden states* from Iteration 1 (`K = 500`), refining cluster targets from raw acoustics into crystal-clear phoneme units!
 
-Extending Wav2Vec 2.0 across **`128` languages (`436,000` hours)** created **XLS-R** ([Babu et al., 2021](https://arxiv.org/abs/2111.09296)), unlocking rapid Telugu and Hindi CTC transfer even from tiny datasets.
+Extending Wav2Vec 2.0 across **`128` languages (`436,000` hours)** created **XLS-R** ([Babu et al., 2021](https://arxiv.org/abs/2111.09296)), providing strong cross-lingual initialization for low-resource Hindi and Telugu CTC fine-tuning (actual downstream WER depends on pretraining language share, domain acoustic match, and LM rescoring).
 
 <details class="quiz-answer">
-<summary>Engineering Note — Why Intermediate SSL Transformer Layers Beat the Final Layer for ASR &amp; Indic Transfer</summary>
+<summary>Engineering Note — Why Intermediate SSL Transformer Layers Often Beat the Final Layer for ASR</summary>
 <div class="quiz-answer-body">
 
-<p>Never assume the final layer (<code>layer -1</code>) of Wav2Vec 2.0 or HuBERT is optimal for every downstream task! Across pretraining depth:</p>
+<p>Never assume the final layer (<code>layer -1</code>) of Wav2Vec 2.0 or HuBERT is optimal for every downstream task! Empirically across SUPERB / cross-lingual probing studies:</p>
 <ul>
-<li><strong>Early Layers (CNN + Layers 1–4):</strong> Retain fine pitch harmonics, microphone channel timbre, and noise—strongest for <em>Speaker Verification (Ch. 15–16)</em>.</li>
-<li><strong>Middle Layers (e.g., Layers 6–18 of 24):</strong> Strip out speaker gender and room acoustics cleanly while peaking in <strong>phonetic linear separability</strong> across <em>English, Hindi, and Telugu</em>!</li>
+<li><strong>Early Layers (CNN + Layers 1–4):</strong> Retain fine pitch harmonics, microphone channel timbre, and noise—often strongest for <em>Speaker Verification (Ch. 15–16)</em>.</li>
+<li><strong>Middle Layers (e.g., Layers 6–18 of 24):</strong> Attenuate speaker/channel variance while peaking in <strong>phonetic linear separability</strong> across many ASR tasks (including multilingual benchmarks—best layer should always be validated or learned!).</li>
 <li><strong>Final Layers (21–24):</strong> Re-specialize tightly onto predicting masked discrete pretraining cluster targets (HuBERT/Gumbel IDs), shedding some fine phonetic nuance.</li>
 </ul>
 <p>Accordingly, fine-tuning recipes often learn a soft weighted sum over all Transformer layer activations (<code>return_all_layers=True</code> in <code>TinySSLEncoder</code>).</p>
@@ -183,7 +183,7 @@ uv run python labs/part_02/chapter_06_ssl.py --demo
 ## 8. Self-Check Quiz (10 Questions With Worked Answers)
 
 1. **Q:** Why does `ConvFeatureEncoder` downsample `16,000 Hz` waveforms by a total stride of `320` (`5×2×2×2×2×2×2`)?  
-   **A:** `16000 / 320 = 50 Hz`, producing one compact latent frame every `20 ms`—slow enough for feasible self-attention yet fast enough to resolve every phoneme boundary.
+   **A:** `16000 / 320 = 50 Hz`, producing one compact latent frame every `20 ms`—slow enough to keep self-attention sequence lengths `T` tractable while providing sub-syllabic temporal granularity (note `20 ms` frame hop is a sampling stride, not a guarantee of `20 ms` phoneme-boundary accuracy!).
 2. **Q:** Why would predicting masked raw audio patches with MSE loss produce blurry phonetic features compared to discrete units?  
    **A:** Raw pressure depends on unpredictable phase and micro-pitch jitter; MSE averages across equally valid realizations, whereas discrete quantized units abstract away phase/pitch details cleanly.
 3. **Q:** Why must Wav2Vec 2.0 / HuBERT mask **contiguous ~10-frame (`200 ms`) spans** instead of scattered single `20 ms` frames?  

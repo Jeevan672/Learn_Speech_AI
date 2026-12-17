@@ -15,7 +15,7 @@ Track each chapter across all five learning modalities: **Theory & Math (`docs/c
 | [x] | **2** | Fourier transform, STFT, windows, FFT, Mel scale, MFCC | Build a spectrogram analyser | [Chapter 2](chapters/chapter_02_spectral_mel_mfcc.md) | `phase1_dsp/spectral.py` | `labs/part_01/chapter_02_spectrogram.py` | NB 01 | `test_phase1_dsp.py` |
 | [x] | **3** | Filtering, noise, VAD, resampling, segmentation, augmentation | Build an audio preprocessing pipeline | [Chapter 3](chapters/chapter_03_preprocessing_vad_aug.md) | `phase1_dsp/pipeline.py` | `labs/part_01/chapter_03_pipeline.py` | NB 01 | `test_phase1_dsp.py` |
 
-## All Five Textbook Parts Complete (Milestones 1–4)
+## All Six Textbook Parts Complete (Parts I–IV Core, Part V Indic Track, Part VI Frontier)
 
 ### Part II — Automatic Speech Recognition (Complete — Chapters 4–9) + Diagrams 01–04
 - [x] Chapter 4: Speech recognition fundamentals, HMM, GMM, CTC → [Chapter 4](chapters/chapter_04_hmm_gmm_ctc.md) · `phase2_asr/ctc.py` · `labs/part_02/chapter_04_ctc.py`

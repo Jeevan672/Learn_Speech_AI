@@ -154,7 +154,7 @@ Trace active probabilities $\exp(\alpha(t, u))$ in row-major DAG order (`t = 0, 
 | **Encoder & Predictor** | `enc [B, T, D_e]`, `tgt [B, U]` | `enc_out [B, T, D_e]`, `pred_out [B, U+1, D_p]` | Causal Conformer encoder + SOS-prepended `RNNTPredictor` (`Ch. 9`) |
 | **`TDTJointNetwork`** | `enc_out`, `pred_out` | `token_logits [B, T, U+1, V]`, `dur_logits [B, T, U+1, D_max+1]` | Additive $\tanh$ fusion $\to$ parallel token + duration heads |
 | **`tdt_loss_from_scratch`** | Both logit tensors + lengths | Scalar NLL (`()` or `[B]`) | Log-space DAG DP disallowing `(blank, d=0)` |
-| **`tdt_greedy_decode`** | `enc_out [1, T, D_e]` | `TDTDecodeResult` | `t += max(1, d)` on blank; `t += d` & `u += 1` on token; logs `speedup_ratio` |
+| **`tdt_greedy_decode`** | `enc_out [1, T, D_e]` | `TDTDecodeResult` | Selects blank duration strictly over `{1..D_max}` when `D_max > 0` (`1` when `D_max == 0`); `t += d, u += 1` on token |
 
 ---
 

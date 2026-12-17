@@ -67,7 +67,7 @@ Remember four anchor benchmarks in your head and speech debugging gets dramatica
 - **`+6 dB`** $\approx$ **double** linear amplitude (`4×` power).
 - **`+20 dB`** $=$ **`10×`** linear amplitude (`100×` power).
 - **`+3 dB`** $\approx$ **double acoustic power** (`1.414×` amplitude).
-- **`0 dBFS` (Decibels Full Scale)** $=$ the maximum legal digital ceiling (`1.0` in float arrays), so real non-clipping digital signals always sit at **negative dBFS** (typical clean studio speech averages around `-20 dBFS` RMS with peaks near `-3 dBFS`).
+- **`0 dBFS` (Decibels Full Scale)** $=$ the fixed-point digital full-scale ceiling for integer PCM (`-32,768..+32,767` for 16-bit signed PCM) and the **nominal `±1.0` full-scale reference** in floating-point audio. Float arrays *can* internally exceed `±1.0` temporarily without wrapping, though values outside `[-1.0, +1.0]` clip on integer PCM export or DAC playback (typical clean studio speech averages around `-20 dBFS` RMS with peaks near `-3 dBFS`).
 
 ---
 

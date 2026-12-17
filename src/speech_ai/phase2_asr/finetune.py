@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
@@ -12,19 +13,40 @@ import torch.nn as nn
 
 
 class CharacterTokenizer:
-    """Unicode-safe character & space tokenizer suited for multilingual CTC ASR."""
+    """Unicode code-point character & space tokenizer for multilingual CTC ASR.
 
-    def __init__(self, vocab_chars: str | list[str]) -> None:
+    Normalizes inputs to Unicode ``NFC`` by default so canonically equivalent sequences
+    (e.g., Devanagari ``U+0958`` vs. ``U+0915 + U+093C``, or Telugu ``U+0C15 + U+0C48``
+    vs. ``U+0C15 + U+0C46 + U+0C56``) tokenize identically. Note that this operates over
+    Unicode code points rather than multi-codepoint Indic akshara / grapheme clusters
+    (see ``speech_ai.phase5_indic.segment_aksharas``).
+    """
+
+    def __init__(
+        self,
+        vocab_chars: str | list[str],
+        normalize_nfc: bool = True,
+        strip_whitespace: bool = True,
+    ) -> None:
         self.blank_token = "<blank>"
         self.unk_token = "<unk>"
         self.space_token = "|"
+        self.normalize_nfc = normalize_nfc
+        self.strip_whitespace = strip_whitespace
+        raw_vocab = (
+            unicodedata.normalize("NFC", vocab_chars)
+            if isinstance(vocab_chars, str) and normalize_nfc
+            else vocab_chars
+        )
         base = [self.blank_token, self.unk_token, self.space_token]
         seen = set(base)
-        for ch in vocab_chars:
-            c = self.space_token if ch == " " else ch
-            if c not in seen:
-                base.append(c)
-                seen.add(c)
+        for ch in raw_vocab:
+            norm_ch = unicodedata.normalize("NFC", ch) if normalize_nfc else ch
+            for sub_ch in norm_ch:
+                c = self.space_token if sub_ch == " " else sub_ch
+                if c not in seen:
+                    base.append(c)
+                    seen.add(c)
         self.id_to_token: list[str] = base
         self.token_to_id: dict[str, int] = {tok: i for i, tok in enumerate(base)}
         self.blank_id = 0
@@ -36,8 +58,11 @@ class CharacterTokenizer:
         return len(self.id_to_token)
 
     def encode(self, text: str) -> list[int]:
+        clean = unicodedata.normalize("NFC", text) if self.normalize_nfc else text
+        if self.strip_whitespace:
+            clean = clean.strip()
         ids: list[int] = []
-        for ch in text.strip():
+        for ch in clean:
             tok = self.space_token if ch == " " else ch
             ids.append(self.token_to_id.get(tok, self.unk_id))
         return ids
@@ -53,7 +78,8 @@ class CharacterTokenizer:
             if skip_special and tok == self.unk_token:
                 continue
             chars.append(" " if tok == self.space_token else tok)
-        return "".join(chars).strip()
+        out = "".join(chars)
+        return out.strip() if self.strip_whitespace else out
 
 
 class BytePairEncoder:
@@ -271,16 +297,18 @@ class LoRALinear(nn.Module):
 
     def __init__(self, base: nn.Linear, rank: int = 4, alpha: float = 8.0) -> None:
         super().__init__()
+        if rank <= 0:
+            raise ValueError(f"LoRA rank must be strictly positive (> 0), got {rank}")
         self.base = base
         self.base.weight.requires_grad_(False)
         if self.base.bias is not None:
             self.base.bias.requires_grad_(False)
 
         self.rank = rank
-        self.scaling = alpha / float(max(rank, 1))
+        self.scaling = alpha / float(rank)
         self.lora_a = nn.Parameter(
             torch.randn(base.in_features, rank, device=base.weight.device, dtype=base.weight.dtype)
-            * (1.0 / math.sqrt(max(rank, 1)))
+            * (1.0 / math.sqrt(rank))
         )
         self.lora_b = nn.Parameter(
             torch.zeros(rank, base.out_features, device=base.weight.device, dtype=base.weight.dtype)
@@ -298,18 +326,43 @@ def inject_lora(
     rank: int = 4,
     alpha: float = 8.0,
 ) -> int:
-    """Freeze model parameters except LoRA A/B matrices injected onto matching Linear layers."""
+    """Validate targets and freeze model weights before injecting LoRA A/B adapters.
+
+    Raises ``ValueError`` before mutating any parameter if ``rank <= 0`` or if zero
+    ``nn.Linear`` submodules match ``target_names``. Records matched module names on
+    ``model._lora_injected_modules`` (inspectable via ``injected_lora_modules(model)``)
+    and returns the number of adapted layers.
+    """
+    if rank <= 0:
+        raise ValueError(f"LoRA rank must be strictly positive (> 0), got {rank}")
+
+    matches: list[tuple[str, nn.Linear]] = [
+        (name, module)
+        for name, module in list(model.named_modules())
+        if isinstance(module, nn.Linear) and any(name.endswith(t) for t in target_names)
+    ]
+    if not matches:
+        raise ValueError(
+            f"No nn.Linear layers matched target_names={target_names}; model parameters left unchanged."
+        )
+
     for p in model.parameters():
         p.requires_grad_(False)
 
-    replaced = 0
-    for name, module in list(model.named_modules()):
-        if isinstance(module, nn.Linear) and any(name.endswith(t) for t in target_names):
-            parent_path, _, attr = name.rpartition(".")
-            parent = model.get_submodule(parent_path) if parent_path else model
-            setattr(parent, attr, LoRALinear(module, rank=rank, alpha=alpha))
-            replaced += 1
-    return replaced
+    injected_names: list[str] = []
+    for name, module in matches:
+        parent_path, _, attr = name.rpartition(".")
+        parent = model.get_submodule(parent_path) if parent_path else model
+        setattr(parent, attr, LoRALinear(module, rank=rank, alpha=alpha))
+        injected_names.append(name)
+
+    model._lora_injected_modules = tuple(injected_names)  # type: ignore[attr-defined]
+    return len(injected_names)
+
+
+def injected_lora_modules(model: nn.Module) -> list[str]:
+    """Return the module names wrapped by ``LoRALinear`` adapters."""
+    return [name for name, mod in model.named_modules() if isinstance(mod, LoRALinear)]
 
 
 def count_trainable_parameters(model: nn.Module) -> dict[str, float | int]:

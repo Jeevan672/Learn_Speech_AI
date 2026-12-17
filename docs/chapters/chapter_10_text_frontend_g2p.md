@@ -110,7 +110,9 @@ Both Devanagari (**Hindi**) and **Telugu** descend from the ancient **Brahmi *ak
 
 Yet treating Hindi and Telugu with the exact same pronunciation parser causes comical robotic errors because **their phonology diverged sharply**:
 
-### 3.1 Hindi Schwa Deletion (Choudhury et al., 2004; Narasimhan et al., 2004)
+### 3.1 Hindi Schwa Deletion Baseline (Choudhury et al., 2004; Narasimhan et al., 2004)
+*(Note: Our pure-Python `hindi_word_to_phonemes` and `telugu_word_to_phonemes` functions below are pedagogical rule-based baselines—production multilingual front ends handle compound loanwords, sandhi, and morphological exceptions with full pronunciation lexicons or neural G2P.)*
+
 Spoken Modern Hindi routinely **deletes** written inherent schwas `/ə/` in specific prosodic slots ([Choudhury et al., 2004](https://aclanthology.org/W04-0103/); [Narasimhan et al., 2004](https://doi.org/10.1023/B:IJST.0000037075.71599.62)). Tracing why `hindi_word_to_phonemes` runs **two ordered passes** reveals the exact linguistic rule:
 1. **Pass 1 — Word-Final Deletion:** Polysyllabic consonant-ending stems drop their written final schwa: `कमल` (`kə-mə-lə`) loses final `-ə` on `ल`, while preserving the final `-ə` after halant clusters (`सत्य` stays `/sət̪jə/` so it doesn't strand an unpronounceable consonant).
 2. **Pass 2 — Medial Open-Syllable Deletion (`VC_əCV`):** Inspect each interior consonant carrying an inherent schwa **strictly after Pass 1**:

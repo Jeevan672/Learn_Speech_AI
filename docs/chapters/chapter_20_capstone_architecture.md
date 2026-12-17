@@ -102,8 +102,8 @@ Notice how `CapstoneTrace.stage_latencies_ms` separates cost across stages (`pre
    - `asr_ms`: `9.812 ms` (`log_mel_spectrogram` + `TinyCTCEncoder` + `ctc_greedy_decode`)
    - `tts_ms`: `10.506 ms` (`multilingual_text_to_phonemes` + INT8 `TinyFastSpeech2` + `TinyHiFiGANGenerator` -> `wav (736,)`)
 
-2. **Full-Scale Production Interactive TTFB Budget (End-of-Speech to First Audio Byte):**
-   *(Architectural sizing estimates across production-scale models: streaming Conformer-RNNT, quantized LLM first sentence, and chunked INT8 TTS + Vocoder.)*
+2. **Illustrative Full-Scale Production Interactive TTFB Budget (End-of-Speech to First Audio Byte):**
+   *(Architectural sizing estimates across hypothetical production-scale models: streaming Conformer-RNNT, quantized LLM first sentence, and chunked INT8 TTS + Vocoder—contrasted with our educational tiny-model capstone run above; benchmark actual target models before sizing SLAs.)*
 
 | Pipeline Stage | Apple M4 (`24 GB` Unified, `arm64` INT8/ORT) | NVIDIA RTX 4060 (`8 GB` VRAM, CUDA FP16/ORT) | Latency Reduction Lever |
 |---|---|---|---|

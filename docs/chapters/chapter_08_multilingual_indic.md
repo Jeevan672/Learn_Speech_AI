@@ -26,7 +26,7 @@ One of the costliest mistakes in applied Speech AI is deploying a `"multilingual
 - Even inside checkpoints supporting all three (`en`, `hi`, `te`), such as **Whisper** ([Radford et al., 2022](https://arxiv.org/abs/2212.04356)), accuracy varies dramatically by web training hours (`< 5%` WER in English vs. elevated rural/accented Telugu CER).
 - Meta's **MMS** (*Massively Multilingual Speech*, [Pratap et al., 2023](https://arxiv.org/abs/2305.13516)) avoids cramming `1,100+` scripts into one brittle softmax head—plugging compact **per-language adapter modules + dedicated vocabulary heads** (`eng`, `hin`, `tel`) onto a shared XLS-R backbone!
 
-Always verify checkpoints programmatically via [`verify_checkpoint_languages`](../../src/speech_ai/phase2_asr/multilingual.py) before running training or evaluation pipelines.
+Always check candidate checkpoints against our local support registry via [`verify_checkpoint_languages`](../../src/speech_ai/phase2_asr/multilingual.py) before running experiments—and for production deployments, pin model revisions and inspect the live Hugging Face model card and tokenizer config directly.
 
 ---
 
@@ -38,7 +38,7 @@ How does a multi-adapter pipeline route speech when the caller never clicked a l
 3. **Cosine Prototype Routing ([`CosinePrototypeLID`](../../src/speech_ai/phase2_asr/multilingual.py)):** L2-normalize pooled utterance embeddings $\hat{x}$, compute similarity against class unit centroids $\mu_\ell$, and calibrate posteriors cleanly with softmax temperature $\tau = 0.15$:
    $$P(\ell \mid x) = \frac{\exp(\hat{x}^\top \mu_\ell / \tau)}{\sum_{\ell'} \exp(\hat{x}^\top \mu_{\ell'} / \tau)}$$
 
-> **Short-Utterance Uncertainty Threshold:** Under `0.8 s` (`"Okay"`, `"Yes"`, `"అవును"`), acoustic prototypes overlap heavily—lowering top-class softmax margin. Require confidence above threshold or route short turns cleanly into bilingual decoders!
+> **Short-Utterance Confidence Calibration:** Under `0.8 s` (`"Okay"`, `"Yes"`, `"అవును"`), acoustic prototypes overlap heavily—lowering top-class softmax margin. Calibrate rejection thresholds on held-out dev clips of your target domain, or route ambiguous short turns cleanly into bilingual decoders.
 
 ---
 
@@ -62,13 +62,13 @@ Two strings can render identically pixel-for-pixel on screen yet fail string mat
 
 Watch how the exact same greeting explodes differently depending on tokenizer engineering:
 
-| Surface Word | Characters (`NFC`) | Raw UTF-8 Bytes (Whisper GPT-2 Base) | Telugu / Devanagari Native Char Vocab | Indic-Trained SentencePiece (`~16k`) |
+| Surface Word | Codepoints (`NFC`) | Raw UTF-8 Bytes | Native `CharacterTokenizer` | Indic SentencePiece (`~16k`, typical) |
 |---|---|---|---|---|
-| **`"hello"`** (`en`) | `5` chars | **`5` bytes** (`1–2` BPE tokens) | `5` char tokens | `1–2` subwords |
-| **`"नमस्ते"`** (`hi`) | `6` scalars | **`18` bytes** (`3 bytes × 6`, `~6–10` byte tokens!) | `6` char tokens | `1–2` subwords |
-| **`"నమస్తే"`** (`te`) | `6` scalars | **`18` bytes** (`3 bytes × 6`, `~6–12` byte tokens!) | `6` char tokens | `1–2` subwords |
+| **`"hello"`** (`en`) | `5` scalars | **`5` bytes** | `5` char tokens | `1–2` subwords |
+| **`"नमस्ते"`** (`hi`) | `6` scalars | **`18` bytes** (`3 × 6`) | `6` char tokens | `1–2` subwords |
+| **`"నమస్తే"`** (`te`) | `6` scalars | **`18` bytes** (`3 × 6`) | `6` char tokens | `1–2` subwords |
 
-Because UTF-8 allocates **1 byte** to ASCII Latin vs. **3 bytes** to Devanagari/Telugu (`U+0900..U+0C7F`), English-trained byte-BPE burns **`3×–5×` more decoder steps** per Indian word than dedicated SentencePiece vocabularies!
+> **Critical Distinction — UTF-8 Bytes $\ne$ BPE Token Count:** Raw UTF-8 encodes ASCII Latin in `1` byte vs. `3` bytes for Devanagari/Telugu (`U+0900..U+0C7F`). However, **byte-level BPE** (`GPT-2` / `Whisper`) starts from bytes and learns corpus-dependent byte merges—so an unmerged string yields up to `3` bytes/char, while common words merge shorter. Always measure median and p95 token counts using your checkpoint's actual tokenizer on a representative `en/hi/te` corpus rather than assuming 1 byte = 1 token!
 
 ### 3.3 Worked Code-Mixing Index (`CMI`) Arithmetic
 
@@ -189,8 +189,8 @@ uv run python labs/part_02/chapter_08_multilingual.py --demo
    **A:** Its `1,704+` hours capture spontaneous everyday conversational rhythm, diverse regional acoustics, and natural code-switching across `22` Indian languages including Hindi and Telugu.
 9. **Q (Numerical):** Compute exact Code-Mixing Index (`CMI`) and switch-point count on the 5-word Hindi–English utterance `"कल model deployment अच्छा चला"`!  
    **A:** Tagged script sequence: `[hi, en, en, hi, hi]` (`N = 5`, `hi = 3`, `en = 2`, dominant $\max c_\ell = 3$). Switches occur twice (`कल->model`, `deployment->अच्छा`). $\text{CMI} = 100 \times (1 - 3/5) = \mathbf{40.0\%}$!
-10. **Q (Numerical):** Compare UTF-8 byte sequence count vs. `CharacterTokenizer` token count for the `8`-scalar Telugu word `"తెలుగులో"` (`[U+0C24, U+0C46, U+0C32, U+0C41, U+0C17, U+0C41, U+0C32, U+0C4B]`)!  
-    **A:** In UTF-8, every Telugu block character (`U+0C00..0C7F`) encodes as **`3` bytes**, giving $8 \times 3 = \mathbf{24}$ raw bytes vs. **`8`** characters inside `CharacterTokenizer` (`3×` expansion before byte merges!).
+10. **Q (Numerical):** Compare raw UTF-8 byte count (the upper bound for an unmerged byte tokenizer) vs. `CharacterTokenizer` token count for the `8`-scalar Telugu word `"తెలుగులో"` (`[U+0C24, U+0C46, U+0C32, U+0C41, U+0C17, U+0C41, U+0C32, U+0C4B]`)!  
+    **A:** In UTF-8, every Telugu block character (`U+0C00..0C7F`) encodes as **`3` bytes**, giving $8 \times 3 = \mathbf{24}$ raw bytes (`3×` expansion before any learned byte-level BPE merges) vs. **`8`** code-point tokens inside `CharacterTokenizer`. Note that an actual trained BPE tokenizer may merge frequent pairs below `24` tokens, so measure with the target checkpoint tokenizer directly.
 
 ---
 

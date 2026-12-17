@@ -16,7 +16,12 @@ T = TypeVar("T")
 
 
 def set_global_seed(seed: int = 42, deterministic: bool = False) -> int:
-    """Seed Python, NumPy, and PyTorch deterministically for reproducible speech experiments."""
+    """Seed Python, NumPy, and PyTorch for repeatable speech experiments.
+
+    When ``deterministic=True``, sets ``torch.use_deterministic_algorithms(True, warn_only=True)``
+    for controlled repeatability (warns rather than failing on CUDA/MPS ops that lack
+    deterministic kernels; cross-hardware determinism is not guaranteed).
+    """
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -29,12 +34,19 @@ def set_global_seed(seed: int = 42, deterministic: bool = False) -> int:
 
 @dataclass
 class ExperimentConfig:
-    """Serializable experiment manifest hashed with SHA-256 for zero-drift tracking."""
+    """Configuration fingerprint hashed with SHA-256 to track hyperparameter & provenance drift."""
 
     experiment_name: str
     seed: int = 42
     model_type: str = "conformer_ctc"
     dataset_name: str = "google/fleurs"
+    dataset_revision: str = ""
+    split_id: str = "test"
+    checkpoint_revision: str = ""
+    preprocessing_config: str = "16kHz_mono_nfc"
+    tokenizer_version: str = ""
+    code_commit: str = ""
+    lockfile_sha256: str = ""
     languages: tuple[str, ...] = ("en", "hi", "te")
     learning_rate: float = 1e-4
     batch_size: int = 16

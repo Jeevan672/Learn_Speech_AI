@@ -259,13 +259,20 @@ class DualStreamTemporalDepthLM(nn.Module):
         system_text_ids: torch.Tensor,
         system_audio_codes: torch.Tensor,
         user_audio_codes: torch.Tensor,
+        bos_text_id: int = 0,
+        pad_audio_id: int = 0,
     ) -> dict[str, torch.Tensor]:
-        """Run dual-stream causal Temporal + sub-step Depth Transformers.
+        """Run strictly causal dual-stream Temporal + sub-step Depth Transformers.
 
-        Args:
-            system_text_ids: Inner Monologue text IDs ``[B, T]``.
-            system_audio_codes: System codec stream ``[B, K, T]``.
-            user_audio_codes: Simultaneous user codec stream ``[B, K, T]``.
+        To prevent same-frame target leakage during teacher-forced forward passes, the Temporal
+        Transformer shifts ``system_text_ids`` and ``system_audio_codes`` right by one frame
+        (prepending ``bos_text_id`` / ``pad_audio_id`` at ``t=0``), while observing current
+        ``user_audio_codes[:, :, <=t]``. Consequently:
+          - ``text_logits[:, t]`` depends only on ``system_{text,audio}[:, <t]`` and
+            ``user_audio[:, :, <=t]`` (strictly invariant to target tokens at frame ``t``).
+          - ``audio_logits[:, q, t]`` predicts codebook ``q`` from ``h_temporal[:, t]``,
+            Inner Monologue ``system_text_ids[:, t]``, and prior same-frame codebooks
+            ``system_audio_codes[:, <q, t]`` (invariant to target codebooks ``q' >= q``).
         """
         bsz, k_cb, t_len = system_audio_codes.shape
         if k_cb != self.n_codebooks or user_audio_codes.shape != system_audio_codes.shape:
@@ -274,21 +281,31 @@ class DualStreamTemporalDepthLM(nn.Module):
                 f"got system={system_audio_codes.shape}, user={user_audio_codes.shape}"
             )
 
-        t_vec = self.text_emb(system_text_ids)
-        sys_sum = sum(self.sys_audio_embs[q](system_audio_codes[:, q, :]) for q in range(self.n_codebooks))
+        if t_len > 1:
+            bos_col = torch.full((bsz, 1), bos_text_id, dtype=system_text_ids.dtype, device=system_text_ids.device)
+            prev_text_ids = torch.cat([bos_col, system_text_ids[:, :-1]], dim=1)
+            pad_col = torch.full((bsz, k_cb, 1), pad_audio_id, dtype=system_audio_codes.dtype, device=system_audio_codes.device)
+            prev_sys_audio = torch.cat([pad_col, system_audio_codes[:, :, :-1]], dim=2)
+        else:
+            prev_text_ids = torch.full_like(system_text_ids, bos_text_id)
+            prev_sys_audio = torch.full_like(system_audio_codes, pad_audio_id)
+
+        prev_t_vec = self.text_emb(prev_text_ids)
+        sys_sum = sum(self.sys_audio_embs[q](prev_sys_audio[:, q, :]) for q in range(self.n_codebooks))
         usr_sum = sum(self.usr_audio_embs[q](user_audio_codes[:, q, :]) for q in range(self.n_codebooks))
 
-        frame_in = t_vec + sys_sum + usr_sum
+        frame_in = prev_t_vec + sys_sum + usr_sum
         pos_t = sinusoidal_positional_encoding(t_len, self.d_temporal).to(device=frame_in.device, dtype=frame_in.dtype)
         causal_t = torch.triu(torch.full((t_len, t_len), float("-inf"), device=frame_in.device), diagonal=1)
         h_temporal = self.temporal_tf(frame_in + pos_t, mask=causal_t)  # [B, T, d_temporal]
         text_logits = self.text_head(h_temporal)  # [B, T, text_vocab_size]
 
-        # Depth Transformer processes each [B, T] frame independently over K + 1 sub-steps:
-        # [text_tok_state, sys_q0, ..., sys_q_{K-2}] -> predict logits for q=0..K-1.
+        # Depth Transformer processes each [B, T] frame independently over K sub-steps:
+        # [temporal_ctx + inner_monologue_text(t), sys_q0(t), ..., sys_q_{K-2}(t)] -> predict q=0..K-1.
         flat_n = bsz * t_len
         h_depth_ctx = self.temporal_to_depth(h_temporal.reshape(flat_n, 1, self.d_temporal))
-        inner_mono_tok = self.depth_text_proj(t_vec.reshape(flat_n, 1, self.d_temporal))
+        cur_t_vec = self.text_emb(system_text_ids)
+        inner_mono_tok = self.depth_text_proj(cur_t_vec.reshape(flat_n, 1, self.d_temporal))
 
         sub_steps: list[torch.Tensor] = [h_depth_ctx + inner_mono_tok]
         for q in range(self.n_codebooks - 1):

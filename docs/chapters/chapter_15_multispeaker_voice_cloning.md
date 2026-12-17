@@ -11,7 +11,7 @@
 By the end of Chapter 15, you will understand—technically and ethically—how zero-shot cloning and multilingual synthesis work:
 
 1. How **Speaker Verification Embeddings** (**SV2TTS**, [Jia et al., 2018](https://arxiv.org/abs/1806.04558); **ECAPA-TDNN**, [Desplanques et al., 2020](https://arxiv.org/abs/2005.07143)) distill arbitrary `3–5 s` clips into fixed L2 unit-norm voiceprint vectors (`||e_spk||_2 = 1`).
-2. How **Global Style Tokens (GST)** ([Wang et al., 2018](https://arxiv.org/abs/1803.09017)) discover expressive prosody, whisper, anger, and narration styles **without labeled emotion datasets**.
+2. How **Global Style Tokens (GST)** ([Wang et al., 2018](https://arxiv.org/abs/1803.09017)) learn latent acoustic-prosodic style basis vectors (correlating with speaking rate, pitch range, or energy dynamics) **without labeled emotion datasets**.
 3. How **YourTTS** ([Casanova et al., 2021](https://arxiv.org/abs/2112.02418)), **Meta MMS-TTS**, and **AI4Bharat Indic-TTS / IndicF5** separate *linguistic phonemes* from *speaker timbre*—cloning an English voice cleanly into **Telugu** or **Hindi** while guarding against foreign accent leakage and unverified checkpoint claims (**Qwen3-TTS** lacks Indic languages!).
 4. Why **speaker consent verification (`verify_voice_cloning_consent`) and watermarking** are non-negotiable engineering requirements in real systems.
 
@@ -107,7 +107,7 @@ Ask human annotators to label 10,000 hours of speech for *"sad"*, *"sarcastic"*,
   <text class="ef-body" x="745" y="116" text-anchor="middle">Watermark</text>
   <text class="ef-mono" x="745" y="136" text-anchor="middle">SECS &amp; WER</text>
 </svg>
-<figcaption><strong>Figure 15.1 — Cross-Lingual Zero-Shot Cloning Architecture:</strong> Disentangling L2 speaker identity, unsupervised GST prosody, and Ch. 10 language-specific IPA lets an English speaker's timbre pronounce Hindi or Telugu fluently—gated strictly behind consent verification and watermarking metadata.</figcaption>
+<figcaption><strong>Figure 15.1 — Cross-Lingual Zero-Shot Cloning Architecture:</strong> Disentangling L2 speaker identity, unsupervised GST prosody, and Ch. 10 language-specific phonemes illustrates how zero-shot cloning transfers timbre across scripts—while actual cross-lingual naturalness depends strongly on training data and model coverage, and production use requires consent verification and watermarking.</figcaption>
 </figure>
 
 ---
@@ -168,7 +168,7 @@ uv run python labs/part_03/chapter_15_cloning.py --demo
 3. **Q:** Why does normalizing speaker embeddings onto the unit sphere (`L2 norm = 1`) simplify speaker verification and cloning checks?  
    **A:** Removing magnitude leaves pure angular direction, making cosine similarity (`dot(e_a, e_b)`) scale-invariant against recording volume differences.
 4. **Q:** How do Global Style Tokens (`GST`) enable expressive TTS without hand-labeled emotion tags?  
-   **A:** An unsupervised reference encoder attends over a fixed bank of learnable basis style tokens via bottlenecked multi-head attention, automatically factoring recurring prosody, speaking rate, and emotional cadence dimensions.
+   **A:** An unsupervised reference encoder attends over a fixed bank of learnable basis style tokens via bottlenecked multi-head attention; these latent tokens often correlate with speaking rate, pitch variance, and energy cadence, though their exact acoustic meaning is learned and model-dependent rather than guaranteed semantic emotion labels.
 5. **Q:** What happens in cross-lingual cloning (e.g., English prompt $\to$ Telugu speech) without an explicit **Speaker Consistency Loss**?  
    **A:** The synthesizer leans on language-default voices present in Telugu training data, causing timbre drift so the cloned voice stops sounding like the English reference talker.
 6. **Q:** Why might an English zero-shot voice cloning model struggle to pronounce Hindi or Telugu accurately even with an audio prompt?  

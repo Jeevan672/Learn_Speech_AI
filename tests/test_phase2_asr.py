@@ -37,6 +37,7 @@ from speech_ai.phase2_asr import (
     hubert_masked_ce_loss,
     infonce_contrastive_loss,
     inject_lora,
+    injected_lora_modules,
     mixed_script_cer,
     rnnt_greedy_decode,
     rnnt_loss_from_scratch,
@@ -189,6 +190,20 @@ def test_ch7_tokenizers_beam_search_and_lora() -> None:
     stats = count_trainable_parameters(whisper_tiny)
     assert stats["trainable"] > 0 and stats["trainable_pct"] < 15.0
     assert any(isinstance(m, LoRALinear) for m in whisper_tiny.modules())
+    assert len(injected_lora_modules(whisper_tiny)) == replaced
+
+    # Reject unmatched target names without freezing parameters, and validate rank > 0
+    plain_mlp = torch.nn.Sequential(torch.nn.Linear(8, 8))
+    with pytest.raises(ValueError, match="target_names"):
+        inject_lora(plain_mlp, target_names=("nonexistent_proj",), rank=2)
+    assert all(p.requires_grad for p in plain_mlp.parameters())
+    with pytest.raises(ValueError, match="rank"):
+        inject_lora(plain_mlp, target_names=("0",), rank=0)
+
+    # CharacterTokenizer normalizes NFC/NFD equivalents consistently (Hindi U+0958, Telugu U+0C48)
+    indic_tok = CharacterTokenizer("क़कై ")
+    assert indic_tok.encode("\u0958") == indic_tok.encode("\u0915\u093c")
+    assert indic_tok.encode("\u0c15\u0c48") == indic_tok.encode("\u0c15\u0c46\u0c56")
 
 
 def test_ch8_multilingual_checkpoint_audit_lid_and_codeswitch() -> None:

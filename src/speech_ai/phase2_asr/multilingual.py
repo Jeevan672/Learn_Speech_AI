@@ -47,7 +47,12 @@ def verify_checkpoint_languages(
     checkpoint_id: str,
     required_languages: tuple[str, ...] = ("en", "hi", "te"),
 ) -> dict[str, object]:
-    """Audit whether a checkpoint's verified language manifest covers every target language."""
+    """Validate target languages against the static local checkpoint catalog.
+
+    Note: Checks ``CHECKPOINT_LANGUAGE_SUPPORT`` locally rather than querying live Hugging Face
+    Hub model cards or checkpoint tokenizer configs. For production verification, pin the model
+    revision and inspect the actual checkpoint config/tokenizer directly.
+    """
     if checkpoint_id not in CHECKPOINT_LANGUAGE_SUPPORT:
         raise KeyError(f"Unknown checkpoint '{checkpoint_id}' in local audit catalog")
     entry = CHECKPOINT_LANGUAGE_SUPPORT[checkpoint_id]

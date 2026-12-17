@@ -134,6 +134,25 @@ def test_benchmarks_mcd_bootstrap_and_throughput() -> None:
     assert summary["asr_overall"]["wer"] == 0.0
     assert set(summary["asr_by_language"].keys()) == {"en", "te"}
 
+    # Corpus WER vs unweighted utterance-mean WER: 1-word error (100%) + 99-word clean (0%) = 1% corpus WER
+    skewed_summary = generate_benchmark_summary(
+        [
+            {"lang": "en", "ref": "hello", "hyp": "wrong"},
+            {"lang": "en", "ref": " ".join(["ok"] * 99), "hyp": " ".join(["ok"] * 99)},
+        ]
+    )
+    assert skewed_summary["asr_overall"]["wer"] == pytest.approx(0.01, abs=1e-4)
+    assert skewed_summary["asr_overall"]["utterance_mean_wer"] == pytest.approx(0.5, abs=1e-4)
+
+    # Empty audio must raise ValueError instead of returning a high quality score
+    empty = np.zeros(0, dtype=np.float32)
+    with pytest.raises(ValueError, match="non-empty"):
+        mel_cepstral_distortion(empty, clean)
+    with pytest.raises(ValueError, match="non-empty"):
+        mel_cepstral_distortion(clean, empty)
+    with pytest.raises(ValueError, match="non-empty"):
+        compute_objective_quality_proxy(empty, empty)
+
 
 def test_quantization_batching_metrics_and_router() -> None:
     model = nn.Sequential(nn.Linear(32, 64), nn.ReLU(), nn.Linear(64, 16))
@@ -160,12 +179,23 @@ def test_quantization_batching_metrics_and_router() -> None:
     assert batch.shape == (3, 9, 4)
     assert lengths.tolist() == [3, 6, 9]
 
-    metrics = ProductionInferenceMetrics()
+    metrics = ProductionInferenceMetrics(max_latency_history=5)
+    for _ in range(25):
+        metrics.record_success(audio_sec=0.1, latency_ms=2.0)
+    assert len(metrics.latencies_ms) == 5
+
     router = SpeechServiceRouter(metrics=metrics)
     assert router.health()["status"] == "ok"
+    assert router.health()["mode"] == "scaffold"
     resp = router.transcribe_waveform(num_samples=16000, sample_rate=16000)
+    assert resp["mode"] == "scaffold"
     assert resp["duration_sec"] == 1.0
-    assert "speech_requests_total 1" in metrics.to_prometheus_text()
+    assert "speech_requests_total 26" in metrics.to_prometheus_text()
+
+    asr_router = SpeechServiceRouter(transcribe_fn=lambda wav, sr: f"len={len(wav)}@{sr}")
+    asr_resp = asr_router.transcribe_waveform(waveform=[0.1, -0.1, 0.2], sample_rate=16000)
+    assert asr_resp["mode"] == "asr"
+    assert asr_resp["transcript"] == "len=3@16000"
 
 
 def test_optional_fastapi_app() -> None:

@@ -11,8 +11,8 @@
 
 By the end of Chapter 19, you will run reproducible ASR, TTS, and Indic fine-tuning experiments:
 
-1. Lock bit-identical or bounded deterministic execution via **`set_global_seed`** and **`verify_reproducibility`**, knowing where GPU non-determinism creeps in (`atomicAdd`, variable padding).
-2. Hash exact data splits, Unicode normalization rules (`NFC`), LoRA ranks, and decoding beam sizes into immutable **`ExperimentConfig` manifests** (`config_hash`).
+1. Lock repeatable random seeds via **`set_global_seed`** and **`verify_reproducibility`**, distinguishing **controlled repeatability** (`warn_only=True` emits warnings on non-deterministic GPU/MPS ops like `atomicAdd`) from guaranteed cross-hardware determinism.
+2. Hash seeds, dataset/checkpoint revisions, split IDs, preprocessing settings, tokenizer versions, code commits, and lockfile hashes into immutable **`ExperimentConfig` configuration fingerprints** (`config_hash`).
 3. Design **single-variable controlled ablations** comparing baseline vs. candidate (`AblationRun`, `compare_ablation_runs`, `format_ablation_markdown_table`) using statistical intervals ([Bisani & Ney, 2004](https://doi.org/10.1109/ICASSP.2004.1326009)).
 4. Spot and avoid the **5 classic speech research traps** (speaker leakage across train/test splits, mismatched normalizers, cherry-picked clips, multi-change ablations, and unverified checkpoint manifests).
 
@@ -31,7 +31,7 @@ Imagine improving a Telugu-English ASR model from `18.2%` CER down to `14.1%` CE
 ## 2. Config Manifests & Controlled Ablation Engineering
 
 [`repro.py`](../../src/speech_ai/phase4_prod/repro.py) enforces scientific hygiene in lightweight code:
-- **`ExperimentConfig` + SHA-256 Hashing:** Serialize exact `seed`, `dataset_name`, `languages`, `learning_rate`, `batch_size`, `lora_rank`, and preprocessing notes into sorted JSON and compute a 12-char `config_hash()`. Any silent knob tweak instantly produces a new hash!
+- **`ExperimentConfig` Configuration Fingerprint (SHA-256):** Serialize `seed`, `dataset_name`, `dataset_revision`, `split_id`, `checkpoint_revision`, `preprocessing_config`, `tokenizer_version`, `code_commit`, `lockfile_sha256`, `languages`, `learning_rate`, `batch_size`, `lora_rank`, and notes into sorted JSON and compute a 12-char `config_hash()`. Pair this configuration fingerprint with explicit git commit & `uv.lock` pinning for full experiment reproducibility.
 - **Baselines Before Complexity:** Measure a frozen zero-shot baseline (`Qwen3` vs. `Whisper` vs. `MMS` checkpoint manifest audit from `Ch. 8`) *before* training a single epoch of LoRA.
 - **Structured Ablation Tables (`format_ablation_markdown_table`):** Every claim in your Chapter 19 report pairs exact config hashes, parameter counts, `WER`, `CER`, `MCD`, and `RTF` side-by-side—plus paired bootstrap `p`-values (`Ch. 17`).
 

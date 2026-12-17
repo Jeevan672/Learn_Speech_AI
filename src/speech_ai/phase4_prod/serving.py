@@ -7,6 +7,8 @@ import importlib.util
 import platform
 import threading
 import time
+from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import torch
@@ -17,10 +19,13 @@ from speech_ai.common.metrics import latency_percentiles
 
 
 class Int8QuantizedLinear(nn.Module):
-    """Symmetric per-output-channel INT8 weight-only Linear layer (CPU & Apple Silicon arm64 safe).
+    """INT8 weight-storage demonstration (symmetric per-channel INT8 weights, FP32 dequantize-before-GEMM).
 
     Avoids deprecated ``torch.ao.quantization`` eager backends (``fbgemm`` fails on macOS
-    arm64) while demonstrating true 8-bit integer weight storage and dequantized MACs.
+    arm64) and demonstrates ~3.8x weight-memory compression and numerical quantization error.
+    Note: Forward execution dequantizes weights back to FP32 and calls ``F.linear``—it does
+    NOT execute fused INT8 matrix-multiply kernels (for wall-clock speedup, compile/export to
+    ONNX Runtime QLinear or ``torchao`` INT8 kernels).
     """
 
     def __init__(self, in_features: int, out_features: int, has_bias: bool = True) -> None:
@@ -122,7 +127,12 @@ class BatchItem:
 
 
 class DynamicBatchQueue:
-    """Length-bucketing dynamic batcher minimizing padding waste for variable-length utterances."""
+    """Dynamic batching demonstration grouping variable-length requests and sorting by length.
+
+    Illustrates length-sorted padding reduction in single-process memory. Production serving
+    schedulers additionally enforce queue capacity backpressure, wait timeouts, request
+    cancellation, and worker pool coordination.
+    """
 
     def __init__(self, max_batch_size: int = 8) -> None:
         if max_batch_size <= 0:
@@ -163,13 +173,19 @@ class DynamicBatchQueue:
 
 @dataclass
 class ProductionInferenceMetrics:
-    """Thread-safe observability counters and Prometheus text exposition for speech APIs."""
+    """Thread-safe observability counters with bounded rolling latency history for speech APIs."""
 
+    max_latency_history: int = 10000
     requests_total: int = 0
     errors_total: int = 0
     audio_seconds_processed: float = 0.0
-    latencies_ms: list[float] = field(default_factory=list)
+    latencies_ms: deque[float] = field(init=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.max_latency_history <= 0:
+            raise ValueError(f"max_latency_history must be > 0, got {self.max_latency_history}")
+        self.latencies_ms = deque(maxlen=self.max_latency_history)
 
     def record_success(self, audio_sec: float, latency_ms: float) -> None:
         with self._lock:
@@ -184,9 +200,10 @@ class ProductionInferenceMetrics:
 
     def snapshot(self) -> dict[str, float | int]:
         with self._lock:
+            lat_list = list(self.latencies_ms)
             lat_stats = (
-                latency_percentiles(self.latencies_ms)
-                if self.latencies_ms
+                latency_percentiles(lat_list)
+                if lat_list
                 else {"mean_ms": 0.0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0}
             )
             return {
@@ -213,23 +230,51 @@ class ProductionInferenceMetrics:
 
 
 class SpeechServiceRouter:
-    """Framework-agnostic health, metrics, and streaming inference router testable without FastAPI."""
+    """Serving API scaffold with health, telemetry, and pluggable ASR callback (no built-in ASR model).
 
-    def __init__(self, metrics: ProductionInferenceMetrics | None = None) -> None:
+    When ``transcribe_fn`` and a ``waveform`` payload are provided, ``transcribe_waveform`` executes
+    the injected ASR callable and returns ``transcript`` with ``mode="asr"``; otherwise it operates
+    explicitly as a serving-telemetry scaffold (``mode="scaffold"``) computing audio duration and
+    request timing without running speech recognition.
+    """
+
+    def __init__(
+        self,
+        metrics: ProductionInferenceMetrics | None = None,
+        transcribe_fn: Callable[[list[float], int], str] | None = None,
+    ) -> None:
         self.metrics = metrics or ProductionInferenceMetrics()
+        self.transcribe_fn = transcribe_fn
 
     def health(self) -> dict[str, object]:
-        return {"status": "ok", "backends": check_quantization_backends()}
+        return {
+            "status": "ok",
+            "mode": "asr" if self.transcribe_fn is not None else "scaffold",
+            "backends": check_quantization_backends(),
+        }
 
-    def transcribe_waveform(self, num_samples: int, sample_rate: int = 16000) -> dict[str, object]:
+    def transcribe_waveform(
+        self,
+        num_samples: int = 0,
+        sample_rate: int = 16000,
+        waveform: list[float] | None = None,
+    ) -> dict[str, object]:
         t0 = time.perf_counter()
-        if num_samples <= 0 or sample_rate <= 0:
+        eff_samples = len(waveform) if waveform is not None else num_samples
+        if eff_samples <= 0 or sample_rate <= 0:
             self.metrics.record_error()
-            raise ValueError("Audio payload must contain at least one sample")
-        audio_sec = num_samples / float(sample_rate)
+            raise ValueError("Audio payload must contain at least one sample and sample_rate > 0")
+        audio_sec = eff_samples / float(sample_rate)
+        transcript: str | None = None
+        mode = "scaffold"
+        if self.transcribe_fn is not None and waveform is not None:
+            transcript = self.transcribe_fn(waveform, sample_rate)
+            mode = "asr"
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         self.metrics.record_success(audio_sec=audio_sec, latency_ms=elapsed_ms)
         return {
+            "mode": mode,
+            "transcript": transcript,
             "duration_sec": round(audio_sec, 4),
             "sample_rate": sample_rate,
             "latency_ms": round(elapsed_ms, 4),
@@ -237,14 +282,14 @@ class SpeechServiceRouter:
 
 
 def create_fastapi_app(router: SpeechServiceRouter | None = None) -> object:
-    """Build a production FastAPI app (REST + WebSocket) when ``fastapi`` extra is installed."""
+    """Build a FastAPI serving scaffold (REST + WebSocket) when ``fastapi`` extra is installed."""
     try:
         from fastapi import FastAPI, HTTPException, Response, WebSocket
     except ImportError as exc:
         raise ImportError("fastapi is required for HTTP serving. Install optional extra `uv sync --extra prod`.") from exc
 
     svc = router or SpeechServiceRouter()
-    app = FastAPI(title="Learn Speech AI Production Service", version="0.1.0")
+    app = FastAPI(title="Learn Speech AI Serving Scaffold", version="0.1.0")
 
     @app.get("/health")
     def health() -> dict[str, object]:
@@ -255,11 +300,18 @@ def create_fastapi_app(router: SpeechServiceRouter | None = None) -> object:
         return Response(content=svc.metrics.to_prometheus_text(), media_type="text/plain")
 
     @app.post("/v1/transcribe")
-    async def transcribe(payload: dict[str, int]) -> dict[str, object]:
+    async def transcribe(payload: dict[str, object]) -> dict[str, object]:
         try:
+            raw_wave = payload.get("waveform")
+            wave_list = [float(v) for v in raw_wave] if isinstance(raw_wave, list) else None
+            raw_n = payload.get("num_samples", 0)
+            n_samples = int(raw_n) if isinstance(raw_n, int | float | str) else 0
+            raw_sr = payload.get("sample_rate", 16000)
+            sr = int(raw_sr) if isinstance(raw_sr, int | float | str) else 16000
             return svc.transcribe_waveform(
-                num_samples=int(payload.get("num_samples", 0)),
-                sample_rate=int(payload.get("sample_rate", 16000)),
+                num_samples=n_samples,
+                sample_rate=sr,
+                waveform=wave_list,
             )
         except ValueError as err:
             raise HTTPException(status_code=400, detail=str(err)) from err
@@ -272,7 +324,7 @@ def create_fastapi_app(router: SpeechServiceRouter | None = None) -> object:
             while True:
                 data = await ws.receive_bytes()
                 chunks += 1
-                await ws.send_json({"chunk": chunks, "bytes": len(data), "partial": f"chunk_{chunks}"})
+                await ws.send_json({"mode": "scaffold", "chunk": chunks, "bytes": len(data), "partial": f"chunk_{chunks}"})
         except Exception:
             await ws.close()
 

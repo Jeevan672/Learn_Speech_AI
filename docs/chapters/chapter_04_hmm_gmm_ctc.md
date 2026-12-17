@@ -23,7 +23,7 @@ Imagine building an ASR model for the spoken word `"cat"` sampled cleanly as a `
 
 Even harder: you have **no labels telling the model which frames belong to `c`, which belong to `a`, and which belong to `t`!** Two speakers saying `"cat"` will hold the vowel `/æ/` for dramatically different durations—Speaker A holds `/æ/` for `140 ms` (`14` frames), while Speaker B drawls it out over `340 ms` (`34` frames). Asking plain frame-by-frame cross-entropy to train on `(audio, "cat")` fails immediately because the ground-truth vector length ($U = 3$) does not match the input spectrogram length ($T = 60$).
 
-Notice one saving grace baked into human vocal physics: speech alignment is **monotonic and continuous**. You cannot pronounce the final `/t/` before opening your mouth for `/æ/`, and sound spans contiguous runs of frames rather than jumping backward in time. Every classical and modern ASR architecture—GMM–HMM, CTC, LAS/Whisper, and RNN-T—is simply a different mathematical strategy for solving **monotonic alignment without per-frame human labels**!
+Notice one saving grace baked into human vocal physics: speech alignment in ASR is **monotonic and continuous**. You cannot pronounce the final `/t/` before opening your mouth for `/æ/`, and sound spans contiguous runs of frames rather than jumping backward in time. Classical **GMM–HMM**, **CTC**, and **RNN-T** solve **monotonic alignment without per-frame human labels** through explicit monotonic graph structures—whereas **Attention-Based Encoder–Decoder** systems (Chapter 5: *LAS / Whisper*) instead use unconstrained soft cross-attention across encoder frames without enforcing monotonic paths!
 
 ---
 

@@ -75,5 +75,5 @@ def get_language_profile(lang_code: str) -> LanguageProfile:
 
 
 def audit_all_checkpoints(required_languages: tuple[str, ...] = ("en", "hi", "te")) -> list[dict[str, object]]:
-    """Run ``verify_checkpoint_languages`` across every cataloged ASR/TTS checkpoint."""
+    """Validate every entry in the local ``CHECKPOINT_LANGUAGE_SUPPORT`` catalog."""
     return [verify_checkpoint_languages(ckpt_id, required_languages=required_languages) for ckpt_id in CHECKPOINT_LANGUAGE_SUPPORT]

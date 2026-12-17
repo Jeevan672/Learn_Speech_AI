@@ -114,7 +114,7 @@ Suppose `MaskedGenerativeCodecModel.generate(..., target_len=8, n_steps=3)` gene
 | **Step `s = 2`** | `0.6667` | $\cos(\pi/3) = \mathbf{0.5000}$ | $\lfloor 8 \times 0.5000 \rfloor = \mathbf{4}$ | **`2` more (`4` total)** | Locks top `2` among remaining `6` (keeping `idx 0, 3` at `conf = +inf`), re-masks lowest `4` |
 | **Step `s = 3`** | `1.0000` | $\cos(\pi/2) = \mathbf{0.0000}$ | $\mathbf{0}$ | **`4` more (`8/8` done!)** | **Zero `[MASK]` remaining!** All `8` positions finalized in just `3` parallel forward passes! |
 
-Compare **`3` parallel Transformer passes** (independent of sequence length!) vs. VALL-E's **`T + 7 = 307` sequential passes** (or **`8 × T = 2,400` calls** in a flat single-stream AR codec LM for a `4`-second clip at `75 Hz`)!
+Compare **`3` sequential refinement iterations** (fixing the number of sequential decoder passes regardless of clip length!) vs. VALL-E's **`T + 7 = 307` sequential passes** (or **`8 × T = 2,400` calls** in a flat single-stream AR codec LM for a `4`-second clip at `75 Hz`)! *Note the exact algorithmic distinction: a fixed iteration count avoids length-linear sequential steps, whereas per-pass Transformer attention/MLP compute and KV memory still grow with sequence length $T$!*
 
 ---
 

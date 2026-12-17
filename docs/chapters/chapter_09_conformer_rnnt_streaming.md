@@ -166,7 +166,7 @@ $$
 ## 4. Production Streaming Mechanics & Forced Alignment Timestamps
 
 Real voice systems balance three streaming levers inside [`ChunkedStreamingASR`](../../src/speech_ai/phase2_asr/streaming.py):
-- **Chunk Size (`40–320 ms`):** Larger chunks lower overhead and provide micro-lookahead inside a syllable; smaller chunks feel snappier for live captions.
+- **Causal vs. Look-Ahead Scope:** `ConformerBlock(causal=True)` (with `F.pad((k-1, 0))`, per-frame `LayerNorm(D)`, and triangular attention mask) is strictly causal with zero future leakage, whereas chunked streaming (`ChunkedStreamingASR`) processes blocks of `chunk_size` frames (`40–320 ms`)—adding intra-chunk look-ahead equal to the chunk step—while offline `ConformerBlock(causal=False)` (`attn_mask=None`) requires the full utterance.
 - **Left Context Window (`0.5–3 s`):** Bounds self-attention memory from $O(T^2)$ across long phone calls while preserving local speaker accent adaptation.
 - **VAD Endpointing (`500–800 ms` hangover):** Distinguishes momentary mid-thought breaths from real turn completion (Chapter 16 merges diarization turns cleanly atop these boundaries).
 - **CTC Forced Alignment ([`ctc_forced_align`](../../src/speech_ai/phase2_asr/streaming.py)):** Given known text `y`, Viterbi backtracking over the `2U+1` lattice snaps every phoneme/word directly to exact acoustic timestamps in $O(T \cdot U)$ time.

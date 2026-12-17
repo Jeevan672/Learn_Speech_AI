@@ -20,7 +20,7 @@ By the end of Chapter 17, you will measure ASR, TTS, and system latency scientif
 ## 1. Accuracy Metrics: WER, CER & Significance Testing
 
 A single composite WER number hides critical bugs:
-- **Language Breakdown (`generate_benchmark_summary`):** Never average English (`95%` of traffic) with Telugu (`5%`) into one blended score; compute separate `WER` and `CER` per language (`en`, `hi`, `te`). On agglutinative Telugu words (`"విశ్వవిద్యాలయాలలో"`), one minor case-suffix character slip inflates **WER** to `100%` on that word even when **CER** sits below `12%`!
+- **Corpus WER/CER vs. Unweighted Utterance Mean (`generate_benchmark_summary`):** Never report an unweighted mean of per-utterance error rates as corpus WER/CER! If utterance #1 has `1` word with `1` error (`100%`) and utterance #2 has `99` words with `0` errors (`0%`), the unweighted mean is **`50.0%`**, whereas true corpus WER (`sum(edits) / sum(ref_words)`) is **`1 / 100 = 1.0%`**. [`generate_benchmark_summary`](../../src/speech_ai/phase4_prod/benchmark.py) reports true **corpus-level** `wer` / `cer` alongside `utterance_mean_wer` / `utterance_mean_cer`—and slices metrics per language (`en`, `hi`, `te`) so English traffic doesn't hide Telugu tail errors!
 - **Normalizer Parity:** Score `"one hundred dollars"` against `"$100"` *after* canonical spoken-form or written-form normalization—otherwise normalization policy masquerades as acoustic error!
 
 ### Paired Bootstrap Resampling (Bisani & Ney, 2004)
@@ -42,11 +42,11 @@ Test Candidate vs. Baseline on 5 equal-length 5-word utterances:
 
 How do we benchmark TTS and neural vocoders quickly between listening tests?
 
-- **Mel-Cepstral Distortion (`mel_cepstral_distortion`):** Extracts $K$ cepstral coefficients (dropping energy $c_0$ unless measuring loudness), aligns frame durations via **DTW** (`_dtw_align_cost`) so slight duration shifts don't destroy alignment, and applies Kubichek's (1993) Euclidean decibel scaling:
+- **MFCC-DTW Cepstral Distortion Proxy (`mel_cepstral_distortion`):** Extracts $K$ cepstral coefficients from our Slaney-Mel `mfcc_from_scratch` (dropping energy $c_0$ unless measuring loudness), aligns frame durations via **DTW** (`_dtw_align_cost`) so slight duration shifts don't destroy alignment (rejecting empty audio immediately via `ValueError`), converts `20*log10(|S|)` units to `ln(|S|)`, and applies Kubichek's (1993) Euclidean decibel scaling:
 
 $$\text{MCD} = \frac{10 \sqrt{2}}{\ln 10} \, \frac{1}{T} \sum_{t=1}^{T} \sqrt{\sum_{k=1}^{K} \bigl(c_{t,k}^{\text{ref}} - c_{t,k}^{\text{syn}}\bigr)^2}$$
 
-  Lower MCD means closer spectral timbre (identity `0.0 dB`; strong modern TTS typically scores `~4.0–6.0 dB` on matched studio speakers). Note that Kubichek's $\frac{10\sqrt{2}}{\ln 10}$ scaling assumes **natural-log (`ln`) magnitude cepstra**—not pre-scaled `10 * log10` dB MFCCs (such as `librosa`'s default decibel scale), which [`mel_cepstral_distortion`](../../src/speech_ai/phase4_prod/benchmark.py) converts first by $\ln(10) / 20$ before computing Euclidean distance!
+  Lower distortion means closer spectral timbre (identity `0.0 dB`; note that because this pure-Python helper uses Slaney-Mel `mfcc_from_scratch` rather than SPTK MGC/WORLD spectral envelopes, treat it as a consistent **MFCC-DTW distortion proxy** when comparing systems). Remember that Kubichek's $\frac{10\sqrt{2}}{\ln 10}$ scaling assumes **natural-log (`ln`) magnitude cepstra**, which [`mel_cepstral_distortion`](../../src/speech_ai/phase4_prod/benchmark.py) converts first by $\ln(10) / 20$!
 - **Neural MOS Predictors (**UTMOS**, [Saeki et al., 2022](https://arxiv.org/abs/2204.02152)):** Human **Mean Opinion Score (MOS)** on a `1–5` scale remains the true perceptual gold standard, but human crowdsourcing takes days. **UTMOS** feeds frozen SSL representations (`wav2vec 2.0` / `HuBERT`) into a regressor trained on thousands of VoiceMOS Challenge human ratings—correlating far better with human naturalness judgments than raw waveform SNR! *(Our pure-Python `compute_objective_quality_proxy` explicitly models objective distortion only as an offline educational stand-in, never a substitute for true UTMOS or listener MOS.)*
 
 ### 2.1 Worked Numerical Trace: `K = 2, T = 3` Natural-Log MCD Calculation
@@ -109,10 +109,10 @@ Average frame distance is $(0.5 + 1.0 + 0.0) / 3 = \mathbf{0.5000}$, giving exac
 
 | Function | Inputs | Returned Fields & Structure | Production Role |
 |---|---|---|---|
-| **`mel_cepstral_distortion`** | `ref_audio`, `syn_audio`, `n_mfcc=13`, `ignore_c0=True`, `use_dtw=True` | Scalar `float` (dB) | Applies `ln(10)/20` conversion + symmetric DTW alignment + Kubichek `6.1419` factor |
-| **`paired_bootstrap_eval`** | `references`, `hyps_baseline`, `hyps_candidate`, `metric` | `'baseline_mean'`, `'candidate_mean'`, `'mean_delta'`, `'ci_95'`, `'p_candidate_better'` | Exact Bisani & Ney (2004) non-parametric significance test |
+| **`mel_cepstral_distortion`** | `ref_audio`, `syn_audio`, `n_mfcc=13`, `ignore_c0=True`, `use_dtw=True` | Scalar `float` (dB; raises `ValueError` on empty audio) | MFCC-DTW distortion proxy with `ln(10)/20` conversion + Kubichek `6.1419` scale |
+| **`paired_bootstrap_eval`** | `references`, `hyps_baseline`, `hyps_candidate`, `metric` | `'baseline_corpus'`, `'candidate_corpus'`, `'mean_delta'`, `'ci_95'`, `'p_candidate_better'` | Corpus-level Bisani & Ney (2004) non-parametric significance test |
 | **`benchmark_audio_pipeline`** | `fn`, `utterances`, `warmup=1` | `'mean_ms'`, `'p50_ms'`, `'p95_ms'`, `'p99_ms'`, `'rtf'`, `'throughput_x_realtime'` | Measures system latency distribution excluding JIT warmup noise |
-| **`generate_benchmark_summary`** | `asr_records` (`'lang'`, `'ref'`, `'hyp'`), `tts_metrics`, `system_perf` | Nested `dict`: `'asr_overall'`, `'asr_by_language'`, `'tts_quality'`, `'system_performance'` | Prevents English traffic dominance from hiding `hi`/`te` regressions |
+| **`generate_benchmark_summary`** | `asr_records` (`'lang'`, `'ref'`, `'hyp'`), `tts_metrics`, `system_perf` | `'asr_overall'`, `'asr_by_language'`, `'tts_quality'`, `'system_performance'` | Corpus-weighted `wer`/`cer` plus `utterance_mean_wer`/`cer` per language (`en`/`hi`/`te`) |
 
 ---
 

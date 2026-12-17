@@ -10,10 +10,14 @@ from typing import Any
 import numpy as np
 
 from speech_ai.common.metrics import (
+    character_error_counts,
     character_error_rate,
+    corpus_character_error_rate,
+    corpus_word_error_rate,
     latency_percentiles,
     real_time_factor,
     signal_to_noise_ratio,
+    word_error_counts,
     word_error_rate,
 )
 from speech_ai.phase1_dsp.spectral import mfcc_from_scratch
@@ -23,7 +27,7 @@ def _dtw_align_cost(seq_a: np.ndarray, seq_b: np.ndarray) -> tuple[float, int]:
     """Symmetric L2 DTW alignment between ``(T_a, K)`` and ``(T_b, K)`` cepstral frames."""
     ta, kb = seq_a.shape[0], seq_b.shape[0]
     if ta == 0 or kb == 0:
-        return 0.0, 1
+        raise ValueError("Cannot compute DTW alignment on empty cepstral feature sequences.")
     diff = seq_a[:, None, :] - seq_b[None, :, :]
     frame_dist = np.sqrt(np.sum(diff**2, axis=-1))  # (T_a, T_b)
 
@@ -53,19 +57,27 @@ def mel_cepstral_distortion(
     ignore_c0: bool = True,
     use_dtw: bool = True,
 ) -> float:
-    """Compute Mel-Cepstral Distortion (MCD, dB) following Kubichek (1993).
+    """Compute MFCC-DTW Cepstral Distortion proxy (dB) scaled to Kubichek (1993) units.
 
-    Converts ``mfcc_from_scratch`` (DCT of ``10*log10(power) = 20*log10(|S|)``) to
-    natural-log magnitude cepstra before applying Kubichek's ``(10 * sqrt(2)) / ln(10)``
-    scale factor, avoiding an artificial base-10 dB inflation.
+    Note: Uses our from-scratch Slaney-Mel ``mfcc_from_scratch`` converted from ``20*log10(|S|)``
+    to natural-log ``ln(|S|)`` before applying Kubichek's ``(10 * sqrt(2)) / ln(10)`` scale;
+    treat this as an educational MFCC-DTW distortion proxy rather than an SPTK MGC/WORLD tool.
+    Raises ``ValueError`` if either audio array is empty or yields zero spectral frames.
     """
-    ref_cep = mfcc_from_scratch(ref_audio, sample_rate=sample_rate, n_mfcc=n_mfcc).T
-    syn_cep = mfcc_from_scratch(syn_audio, sample_rate=sample_rate, n_mfcc=n_mfcc).T
+    ref_arr = np.asarray(ref_audio, dtype=np.float64)
+    syn_arr = np.asarray(syn_audio, dtype=np.float64)
+    if ref_arr.size == 0 or syn_arr.size == 0:
+        raise ValueError("Reference and synthesized audio must both be non-empty.")
+
+    ref_cep = mfcc_from_scratch(ref_arr, sample_rate=sample_rate, n_mfcc=n_mfcc).T
+    syn_cep = mfcc_from_scratch(syn_arr, sample_rate=sample_rate, n_mfcc=n_mfcc).T
     start_dim = 1 if ignore_c0 and n_mfcc > 1 else 0
     # Convert 20*log10(|S|) cepstra -> ln(|S|) cepstra: ln(|S|) = (ln(10) / 20) * (20*log10(|S|))
     db_to_ln_mag = math.log(10.0) / 20.0
     ref_sub = ref_cep[:, start_dim:].astype(np.float64) * db_to_ln_mag
     syn_sub = syn_cep[:, start_dim:].astype(np.float64) * db_to_ln_mag
+    if ref_sub.shape[0] == 0 or syn_sub.shape[0] == 0:
+        raise ValueError("Reference and synthesized audio must yield at least one STFT frame.")
 
     factor = (10.0 * math.sqrt(2.0)) / math.log(10.0)
     if use_dtw:
@@ -73,8 +85,6 @@ def mel_cepstral_distortion(
         return float(factor * (total_dist / float(path_len)))
 
     t_min = min(ref_sub.shape[0], syn_sub.shape[0])
-    if t_min == 0:
-        return 0.0
     frame_l2 = np.sqrt(np.sum((ref_sub[:t_min] - syn_sub[:t_min]) ** 2, axis=1))
     return float(factor * np.mean(frame_l2))
 
@@ -87,28 +97,40 @@ def paired_bootstrap_eval(
     num_resamples: int = 500,
     seed: int = 42,
 ) -> dict[str, object]:
-    """Bisani & Ney (2004) paired bootstrap significance test for ASR WER or CER comparison."""
+    """Bisani & Ney (2004) corpus-level paired bootstrap test for ASR WER or CER comparison."""
     n = len(references)
     if n == 0 or len(hyps_baseline) != n or len(hyps_candidate) != n:
         raise ValueError("references, hyps_baseline, and hyps_candidate must share non-zero length")
     if metric not in {"wer", "cer"}:
         raise ValueError("metric must be 'wer' or 'cer'")
 
-    metric_fn = word_error_rate if metric == "wer" else character_error_rate
-    base_scores = np.array([metric_fn(r, a) for r, a in zip(references, hyps_baseline, strict=True)], dtype=np.float64)
-    cand_scores = np.array([metric_fn(r, b) for r, b in zip(references, hyps_candidate, strict=True)], dtype=np.float64)
+    count_fn = word_error_counts if metric == "wer" else character_error_counts
+    base_counts = [count_fn(r, a) for r, a in zip(references, hyps_baseline, strict=True)]
+    cand_counts = [count_fn(r, b) for r, b in zip(references, hyps_candidate, strict=True)]
+
+    base_edits = np.array([e for e, _ in base_counts], dtype=np.float64)
+    cand_edits = np.array([e for e, _ in cand_counts], dtype=np.float64)
+    ref_lens = np.array([m for _, m in base_counts], dtype=np.float64)
+    total_ref = max(float(np.sum(ref_lens)), 1.0)
+    base_corpus = float(np.sum(base_edits)) / total_ref
+    cand_corpus = float(np.sum(cand_edits)) / total_ref
 
     rng = np.random.default_rng(seed)
     deltas = np.empty(num_resamples, dtype=np.float64)
     for k in range(num_resamples):
         idx = rng.integers(0, n, size=n)
-        deltas[k] = float(np.mean(cand_scores[idx] - base_scores[idx]))
+        denom = max(float(np.sum(ref_lens[idx])), 1.0)
+        b_err = float(np.sum(base_edits[idx])) / denom
+        c_err = float(np.sum(cand_edits[idx])) / denom
+        deltas[k] = c_err - b_err
 
     ci_low, ci_high = np.percentile(deltas, [2.5, 97.5])
     return {
         "metric": metric,
-        "baseline_mean": round(float(np.mean(base_scores)), 4),
-        "candidate_mean": round(float(np.mean(cand_scores)), 4),
+        "baseline_corpus": round(base_corpus, 4),
+        "candidate_corpus": round(cand_corpus, 4),
+        "baseline_mean": round(base_corpus, 4),
+        "candidate_mean": round(cand_corpus, 4),
         "mean_delta": round(float(np.mean(deltas)), 4),
         "ci_95": (round(float(ci_low), 4), round(float(ci_high), 4)),
         "p_candidate_better": round(float(np.mean(deltas < 0.0)), 4),
@@ -120,14 +142,19 @@ def compute_objective_quality_proxy(
     syn_audio: np.ndarray,
     sample_rate: int = 16000,
 ) -> dict[str, float]:
-    """Compute an educational objective audio quality bundle (MCD + SNR + heuristic proxy).
+    """Compute an educational objective audio quality bundle (MFCC-DTW MCD proxy + SNR).
 
+    Raises ``ValueError`` if either audio input is empty.
     Note: True perceptual MOS or UTMOS requires human MOS training labels (Saeki et al., 2022).
-    This heuristic proxy score strictly tracks physical distortion for unit testing.
     """
-    mcd = mel_cepstral_distortion(ref_audio, syn_audio, sample_rate=sample_rate)
-    t_min = min(len(ref_audio), len(syn_audio))
-    snr_db = signal_to_noise_ratio(ref_audio[:t_min], syn_audio[:t_min]) if t_min > 0 else 0.0
+    ref_arr = np.asarray(ref_audio, dtype=np.float64)
+    syn_arr = np.asarray(syn_audio, dtype=np.float64)
+    if ref_arr.size == 0 or syn_arr.size == 0:
+        raise ValueError("Reference and synthesized audio must both be non-empty.")
+
+    mcd = mel_cepstral_distortion(ref_arr, syn_arr, sample_rate=sample_rate)
+    t_min = min(len(ref_arr), len(syn_arr))
+    snr_db = signal_to_noise_ratio(ref_arr[:t_min], syn_arr[:t_min])
     proxy_score = float(np.clip(4.6 - 0.14 * mcd + 0.015 * min(max(snr_db, -10.0), 30.0), 1.0, 5.0))
     return {
         "mcd_db": round(mcd, 3),
@@ -178,24 +205,46 @@ def generate_benchmark_summary(
     tts_metrics: dict[str, float] | None = None,
     system_perf: dict[str, float] | None = None,
 ) -> dict[str, object]:
-    """Aggregate per-language WER/CER, TTS quality, and system throughput into an evaluation dashboard dict."""
+    """Aggregate corpus-level WER/CER (plus unweighted utterance means), TTS, and system metrics."""
     by_lang: dict[str, dict[str, float | int]] = {}
     langs = sorted({rec.get("lang", "en") for rec in asr_records})
     for lang in langs:
         sub = [r for r in asr_records if r.get("lang", "en") == lang]
+        refs = [r["ref"] for r in sub]
+        hyps = [r["hyp"] for r in sub]
         wers = [word_error_rate(r["ref"], r["hyp"]) for r in sub]
         cers = [character_error_rate(r["ref"], r["hyp"]) for r in sub]
         by_lang[lang] = {
             "count": len(sub),
-            "wer": round(float(np.mean(wers)), 4) if wers else 0.0,
-            "cer": round(float(np.mean(cers)), 4) if cers else 0.0,
+            "wer": round(corpus_word_error_rate(refs, hyps), 4),
+            "cer": round(corpus_character_error_rate(refs, hyps), 4),
+            "utterance_mean_wer": round(float(np.mean(wers)), 4) if wers else 0.0,
+            "utterance_mean_cer": round(float(np.mean(cers)), 4) if cers else 0.0,
         }
 
-    overall_wer = round(float(np.mean([word_error_rate(r["ref"], r["hyp"]) for r in asr_records])), 4) if asr_records else 0.0
-    overall_cer = round(float(np.mean([character_error_rate(r["ref"], r["hyp"]) for r in asr_records])), 4) if asr_records else 0.0
+    all_refs = [r["ref"] for r in asr_records]
+    all_hyps = [r["hyp"] for r in asr_records]
+    overall_wer = round(corpus_word_error_rate(all_refs, all_hyps), 4) if asr_records else 0.0
+    overall_cer = round(corpus_character_error_rate(all_refs, all_hyps), 4) if asr_records else 0.0
+    utt_mean_wer = (
+        round(float(np.mean([word_error_rate(r["ref"], r["hyp"]) for r in asr_records])), 4)
+        if asr_records
+        else 0.0
+    )
+    utt_mean_cer = (
+        round(float(np.mean([character_error_rate(r["ref"], r["hyp"]) for r in asr_records])), 4)
+        if asr_records
+        else 0.0
+    )
 
     return {
-        "asr_overall": {"wer": overall_wer, "cer": overall_cer, "utterances": len(asr_records)},
+        "asr_overall": {
+            "wer": overall_wer,
+            "cer": overall_cer,
+            "utterance_mean_wer": utt_mean_wer,
+            "utterance_mean_cer": utt_mean_cer,
+            "utterances": len(asr_records),
+        },
         "asr_by_language": by_lang,
         "tts_quality": tts_metrics or {},
         "system_performance": system_perf or {},

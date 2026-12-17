@@ -191,13 +191,19 @@ def tdt_greedy_decode(
             tok_logits, dur_logits = joint(f_t, pred_out[:, -1:, :])
             steps_taken += 1
             tok = int(torch.argmax(tok_logits[0, 0, 0], dim=-1).item())
-            dur = int(torch.argmax(dur_logits[0, 0, 0], dim=-1).item())
+            d_max = dur_logits.shape[-1] - 1
 
             if tok == blank_id:
-                step_d = max(1, dur)
+                if d_max == 0:
+                    step_d = 1
+                else:
+                    # Exclude d=0 on blank emissions so decoding matches training loss rules.
+                    step_d = int(torch.argmax(dur_logits[0, 0, 0, 1:], dim=-1).item()) + 1
                 durations.append(step_d)
                 t += step_d
                 break
+
+            dur = int(torch.argmax(dur_logits[0, 0, 0], dim=-1).item())
 
             emitted.append(tok)
             durations.append(dur)

@@ -1,6 +1,6 @@
-# Chapter 7 — Fine-Tuning, Subword Tokenizers, CTC Beam Search, and LoRA Adaptation
+# Chapter 7 — ASR Fine-Tuning Building Blocks: Tokenizers, CTC Beam Search, and LoRA
 
-> **Chapter Goal:** Master the post-encoder engineering that turns raw ASR probabilities into accurate transcripts: choosing character vs. BPE/SentencePiece vocabularies (without breaking Indian scripts), working by hand through a complete **3-frame `(p_blank, p_nonblank)` CTC prefix beam search trace**, computing **LoRA parameter & VRAM compression** explicitly, and fine-tuning large speech models cleanly ([`labs/part_02/chapter_07_finetune_decode.py`](../../labs/part_02/chapter_07_finetune_decode.py)).  
+> **Chapter Goal:** Master the post-encoder building blocks that turn raw ASR probabilities into accurate transcripts: choosing character vs. BPE/SentencePiece vocabularies (with explicit Unicode `NFC` normalization), working by hand through a complete **3-frame `(p_blank, p_nonblank)` CTC prefix beam search trace**, computing **LoRA parameter & optimizer-state savings** explicitly, and safely injecting validated LoRA adapters ([`labs/part_02/chapter_07_finetune_decode.py`](../../labs/part_02/chapter_07_finetune_decode.py)). *Note: This module focuses on modular fine-tuning components; for full end-to-end Whisper LoRA and XLS-R CTC training loops, datasets, validation, and WER/CER evaluation, see [`recipes/01_whisper_lora_fleurs_indic.py`](../../recipes/01_whisper_lora_fleurs_indic.py) and [`recipes/02_xlsr_ctc_indic.py`](../../recipes/02_xlsr_ctc_indic.py).*  
 > **Code Module:** [`src/speech_ai/phase2_asr/finetune.py`](../../src/speech_ai/phase2_asr/finetune.py)  
 > **Interactive Notebook:** [`notebooks/02_asr_speech_to_text.ipynb`](../../notebooks/02_asr_speech_to_text.ipynb)
 
@@ -166,11 +166,11 @@ Verify the exact savings implemented in [`LoRALinear`](../../src/speech_ai/phase
 
 | Component | Operation / Signature | Input | Output | Invariant |
 |---|---|---|---|---|
-| **`CharacterTokenizer`** | `encode` / `decode` | `str` (`"hi"`) | `list[int]` | Reserves `blank=0`, `unk=1`, space pipe at `2` |
+| **`CharacterTokenizer`** | `encode` / `decode` | `str` (`"hi"`) | `list[int]` | Normalizes `NFC` by default (`normalize_nfc=True`), strips outer spaces if `strip_whitespace=True`; operates on Unicode code points (`blank=0`, `unk=1`, space pipe at `2`) |
 | **`BytePairEncoder`** | `train(corpus, vocab_size)` | `list[str]` | Ordered merge table + vocab | Eliminates OOV by decomposing back to characters |
 | **`BigramCharLM`** | `transition_log_prob(pref, c)` | `tuple[int, ...]`, `int` | Scalar $\log P(c \mid \text{prev})$ | Laplace smoothed (`smoothing=0.25`) over chars |
 | **`ctc_prefix_beam_search`** | `(T, V)` log-probs | `[T, V]` | Top-`K` `BeamHypothesis` | Separates `p_blank` and `p_nonblank` log-probs |
-| **`LoRALinear` + `inject_lora`** | `base(x) + scale * ((x @ A) @ B)` | `[B, T, D]` | `[B, T, D]` | Row-batched implementation; merges $\Delta W = \frac{\alpha}{r} B A$ into $W_0$ post-training |
+| **`LoRALinear` + `inject_lora`** | `base(x) + scale * ((x @ A) @ B)` | `[B, T, D]` | `[B, T, D]` | Validates `rank > 0` & target matches **before** freezing (raises `ValueError` on 0 matches); merges $\Delta W = \frac{\alpha}{r} B A$ post-training |
 
 ---
 
@@ -211,8 +211,8 @@ uv run python labs/part_02/chapter_07_finetune_decode.py --demo
    **A:** Repeating the trailing character can extend `"ap"` to `"app"` only along alignments ending on `<blank>`, whereas paths ending in `p` stretch `"ap"` without adding a duplicate character.
 3. **Q:** Explain how Byte Pair Encoding avoids out-of-vocabulary `<unk>` drops compared to fixed word lexicons.  
    **A:** BPE initializes with base symbols/characters and builds merges upward, so rare words seamlessly break into known shorter morphemes or characters.
-4. **Q:** Why can English byte-level BPE degrade Whisper latency and token budgets on Hindi or Telugu ASR?  
-   **A:** Devanagari and Telugu characters expand into 3 UTF-8 bytes each without native multi-byte merges, lengthening decoded token sequences `3×–5×`.
+4. **Q:** Why can English-centric byte-level BPE inflate Whisper token lengths on Hindi or Telugu ASR compared to native SentencePiece?  
+   **A:** Each Devanagari or Telugu character encodes as 3 UTF-8 bytes; unless the tokenizer learned native multi-byte merges during pretraining, unseen Indic text splits into many partial byte/subword pieces—increasing token counts substantially (always measure actual token counts with the model's exact tokenizer rather than equating UTF-8 bytes 1-to-1 with tokens!).
 5. **Q:** Why does CTC beam search with an external LM add a positive `length_bonus` $\beta |\mathbf{y}|$?  
    **A:** Every character adds a negative log-probability ($\log P_{\text{LM}} < 0$), biasing beam search toward dropping short function words unless offset by a per-token bonus.
 6. **Q:** During small-data SSL fine-tuning, why keep the 7-layer CNN encoder frozen?  

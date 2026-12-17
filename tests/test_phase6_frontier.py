@@ -169,3 +169,39 @@ def test_ch23_mimi_split_rvq_bitrates_and_dual_stream_causality() -> None:
     assert o1["audio_logits"].shape == (1, 4, 10, 64)
     assert torch.allclose(o1["text_logits"][:, :6, :], o2["text_logits"][:, :6, :], atol=1e-6)
     assert torch.allclose(o1["audio_logits"][:, :, :6, :], o2["audio_logits"][:, :, :6, :], atol=1e-6)
+
+    # Zero same-frame target leakage: changing target text/audio at t=4 must NOT alter logits predicting t=4
+    sys_txt_alt = sys_txt.clone()
+    sys_txt_alt[:, 4] = (sys_txt_alt[:, 4] + 3) % 32
+    sys_aud_alt = sys_aud.clone()
+    sys_aud_alt[:, :, 4] = (sys_aud_alt[:, :, 4] + 7) % 64
+    with torch.no_grad():
+        o_txt_alt = lm(sys_txt_alt, sys_aud_alt, usr_clean)
+    assert torch.allclose(o1["text_logits"][:, 4, :], o_txt_alt["text_logits"][:, 4, :], atol=1e-6)
+
+    # Changing system audio codebook q=1..K-1 at t=4 must NOT alter audio_logits predicting q<=1 at t=4
+    sys_aud_q1_alt = sys_aud.clone()
+    sys_aud_q1_alt[:, 1:, 4] = (sys_aud_q1_alt[:, 1:, 4] + 5) % 64
+    with torch.no_grad():
+        o_q1_alt = lm(sys_txt, sys_aud_q1_alt, usr_clean)
+    assert torch.allclose(o1["audio_logits"][:, :2, 4, :], o_q1_alt["audio_logits"][:, :2, 4, :], atol=1e-6)
+
+
+def test_ch21_tdt_blank_never_picks_d0_over_valid_positive_duration() -> None:
+    # Make blank + d=0 have the highest duration score, while d=2 beats d=1 among valid positive durations
+    class _FixedBlankJoint(TDTJointNetwork):
+        def forward(self, enc_out: torch.Tensor, pred_out: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+            b, t, d_e = enc_out.shape
+            u1 = pred_out.shape[1]
+            tok = torch.tensor([-0.1, -5.0, -5.0], dtype=torch.float32).view(1, 1, 1, 3).expand(b, t, u1, 3)
+            dur = torch.tensor([10.0, 0.5, 4.0], dtype=torch.float32).view(1, 1, 1, 3).expand(b, t, u1, 3)
+            return tok, dur
+
+    joint = _FixedBlankJoint(enc_dim=8, pred_dim=8, joint_dim=8, vocab_size=3, d_max=2)
+    pred = RNNTPredictor(vocab_size=3, emb_dim=4, hidden_dim=8)
+    enc = torch.zeros(1, 4, 8)
+    res = tdt_greedy_decode(enc, pred, joint, blank_id=0)
+    # Blank must choose d=2 (strictly excluding d=0, NOT clamping d=0 -> 1!)
+    assert res.tokens == []
+    assert res.durations == [2, 2]
+    assert res.steps_taken == 2
