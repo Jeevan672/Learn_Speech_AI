@@ -290,6 +290,61 @@ CHAPTER_SPECS = [
         "out": "chapters/chapter-23.html",
         "widget": None,
     },
+    {
+        "part": 7,
+        "slug": "chapter-24",
+        "eyebrow": "Part VII · Chapter 24",
+        "title": "Speech Understanding & Audio Intelligence: AST, CLAP, SLU & Events",
+        "short_title": "24. Speech Understanding & CLAP",
+        "summary": "Multi-label AudioSet tagging, patchified AST, CLAP contrastive retrieval, Joint SLU, emotion/VAD, and hysteresis event localization.",
+        "source": ROOT / "docs" / "chapters" / "chapter_24_speech_understanding.md",
+        "out": "chapters/chapter-24.html",
+        "widget": None,
+    },
+    {
+        "part": 7,
+        "slug": "chapter-25",
+        "eyebrow": "Part VII · Chapter 25",
+        "title": "Audio-Language Models & Speech LLMs: Projectors & Alignment",
+        "short_title": "25. Audio-LLMs & Projectors",
+        "summary": "Conv subsampling & Windowed Q-Former adapters, prompt-masked SFT loss, Qwen2-Audio/SALMONN/SpeechGPT, and O(N^2) prefill budgets.",
+        "source": ROOT / "docs" / "chapters" / "chapter_25_speech_llm.md",
+        "out": "chapters/chapter-25.html",
+        "widget": None,
+    },
+    {
+        "part": 7,
+        "slug": "chapter-26",
+        "eyebrow": "Part VII · Chapter 26",
+        "title": "Speech-to-Speech Translation & Voice Conversion (S2ST / kNN-VC)",
+        "short_title": "26. S2ST & Voice Conversion",
+        "summary": "Cascaded vs. direct S2ST latency and error compounding, discrete-unit translation (Seamless), kNN-VC, and prosody preservation.",
+        "source": ROOT / "docs" / "chapters" / "chapter_26_s2st_vc.md",
+        "out": "chapters/chapter-26.html",
+        "widget": None,
+    },
+    {
+        "part": 8,
+        "slug": "chapter-27",
+        "eyebrow": "Part VIII · Chapter 27",
+        "title": "Turn-Taking, Semantic Endpointing & Barge-In State Machines",
+        "short_title": "27. Turn-Taking & Barge-In",
+        "summary": "Causal Voice Activity Projection (VAP), backchannel vs. barge-in FSM with turn_id epochs, and speculative parallel tool calls.",
+        "source": ROOT / "docs" / "chapters" / "chapter_27_turn_taking.md",
+        "out": "chapters/chapter-27.html",
+        "widget": None,
+    },
+    {
+        "part": 8,
+        "slug": "chapter-28",
+        "eyebrow": "Part VIII · Chapter 28",
+        "title": "Live Transport, WebRTC, Jitter Buffers & Agent Orchestration",
+        "short_title": "28. WebRTC & Live Orchestration",
+        "summary": "WebRTC/Opus vs. WebSockets vs. SIP/RTP, RFC 3550 adaptive jitter buffer, bounded memory compaction, and mouth-to-ear latency.",
+        "source": ROOT / "docs" / "chapters" / "chapter_28_voice_agent.md",
+        "out": "chapters/chapter-28.html",
+        "widget": None,
+    },
 ]
 
 DIAGRAM_SPECS = [
@@ -448,6 +503,18 @@ CODE_FILES = [
     ROOT / "labs" / "part_06" / "chapter_21_tdt.py",
     ROOT / "labs" / "part_06" / "chapter_22_semantic_tts.py",
     ROOT / "labs" / "part_06" / "chapter_23_full_duplex.py",
+    ROOT / "src" / "speech_ai" / "phase7_understanding" / "__init__.py",
+    ROOT / "src" / "speech_ai" / "phase7_understanding" / "audio_understanding.py",
+    ROOT / "src" / "speech_ai" / "phase7_understanding" / "speech_llm.py",
+    ROOT / "src" / "speech_ai" / "phase7_understanding" / "s2st_vc.py",
+    ROOT / "labs" / "part_07" / "chapter_24_understanding.py",
+    ROOT / "labs" / "part_07" / "chapter_25_speech_llm.py",
+    ROOT / "labs" / "part_07" / "chapter_26_s2st_vc.py",
+    ROOT / "src" / "speech_ai" / "phase8_agents" / "__init__.py",
+    ROOT / "src" / "speech_ai" / "phase8_agents" / "turn_taking.py",
+    ROOT / "src" / "speech_ai" / "phase8_agents" / "voice_agent.py",
+    ROOT / "labs" / "part_08" / "chapter_27_turn_taking.py",
+    ROOT / "labs" / "part_08" / "chapter_28_voice_agent.py",
 ]
 
 CH1_WIDGET_HTML = """
@@ -795,6 +862,24 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
           <li><a class="nav-link{% if active_page == ch.slug %} active{% endif %}" href="{{ root_rel }}/{{ ch.out }}">{{ ch.short_title }}</a></li>
           {% endfor %}
           <li><a class="nav-link{% if active_page == 'nb-06' %} active{% endif %}" href="{{ root_rel }}/notebooks/phase-06.html">Notebook 6 · Frontier LLMs</a></li>
+        </ul>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-heading">Part VII · Understanding &amp; S2ST</div>
+        <ul class="nav-list">
+          {% for ch in chapters if ch.part == 7 %}
+          <li><a class="nav-link{% if active_page == ch.slug %} active{% endif %}" href="{{ root_rel }}/{{ ch.out }}">{{ ch.short_title }}</a></li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-heading">Part VIII · Live Voice Agents</div>
+        <ul class="nav-list">
+          {% for ch in chapters if ch.part == 8 %}
+          <li><a class="nav-link{% if active_page == ch.slug %} active{% endif %}" href="{{ root_rel }}/{{ ch.out }}">{{ ch.short_title }}</a></li>
+          {% endfor %}
         </ul>
       </div>
 
@@ -1437,11 +1522,36 @@ def build_home_html(root_rel: str, citation_count: int) -> str:
     <h3>Moshi, Mimi &amp; Full-Duplex</h3>
     <p>12.5 Hz Split-RVQ (1.1 kbps), dual-stream Temporal/Depth Transformers, Inner Monologue, and Telugu/Hindi subword pacing.</p>
   </a>
+  <a class="toc-card" href="{root_rel}/chapters/chapter-24.html">
+    <div class="toc-card-num">Part VII · Chapter 24</div>
+    <h3>Speech Understanding &amp; CLAP</h3>
+    <p>Patchified AST, symmetric CLAP retrieval, Joint SLU intent + BIO slots, emotion/VAD, and hysteresis temporal event localization.</p>
+  </a>
+  <a class="toc-card" href="{root_rel}/chapters/chapter-25.html">
+    <div class="toc-card-num">Part VII · Chapter 25</div>
+    <h3>Audio-LLMs &amp; Projectors</h3>
+    <p>Conv-subsampling &amp; Windowed Q-Former adapters, prompt-masked SFT loss, Qwen2-Audio/SALMONN, and O(N²) token budgets.</p>
+  </a>
+  <a class="toc-card" href="{root_rel}/chapters/chapter-26.html">
+    <div class="toc-card-num">Part VII · Chapter 26</div>
+    <h3>S2ST &amp; Voice Conversion</h3>
+    <p>Cascaded vs. direct discrete-unit translation (Seamless), training-free kNN-VC, and pitch/prosody preservation metrics.</p>
+  </a>
+  <a class="toc-card" href="{root_rel}/chapters/chapter-27.html">
+    <div class="toc-card-num">Part VIII · Chapter 27</div>
+    <h3>Turn-Taking &amp; Barge-In</h3>
+    <p>Causal Voice Activity Projection (VAP), backchannel vs. barge-in FSM with turn_id epochs, and speculative tool scheduling.</p>
+  </a>
+  <a class="toc-card" href="{root_rel}/chapters/chapter-28.html">
+    <div class="toc-card-num">Part VIII · Chapter 28</div>
+    <h3>WebRTC &amp; Live Orchestration</h3>
+    <p>WebRTC/Opus vs. WebSockets vs. SIP/RTP, RFC 3550 adaptive jitter buffer, bounded memory, and mouth-to-ear latency.</p>
+  </a>
 </div>
 
 <div class="prose">
-  <h2>Textbook Architecture &amp; Six-Part Map</h2>
-  <p>All twenty-three chapters across six parts with interactive SVG architecture diagrams (<a href="{root_rel}/diagrams-view/00-curriculum-roadmap.html">view full interactive diagram</a>).</p>
+  <h2>Textbook Architecture &amp; Eight-Part Map</h2>
+  <p>All twenty-eight chapters across eight parts with interactive SVG architecture diagrams (<a href="{root_rel}/diagrams-view/00-curriculum-roadmap.html">view full interactive diagram</a>).</p>
 </div>
 
 <div class="diagram-frame-wrap">

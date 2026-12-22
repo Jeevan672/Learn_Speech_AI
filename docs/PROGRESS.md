@@ -15,7 +15,7 @@ Track each chapter across all five learning modalities: **Theory & Math (`docs/c
 | [x] | **2** | Fourier transform, STFT, windows, FFT, Mel scale, MFCC | Build a spectrogram analyser | [Chapter 2](chapters/chapter_02_spectral_mel_mfcc.md) | `phase1_dsp/spectral.py` | `labs/part_01/chapter_02_spectrogram.py` | NB 01 | `test_phase1_dsp.py` |
 | [x] | **3** | Filtering, noise, VAD, resampling, segmentation, augmentation | Build an audio preprocessing pipeline | [Chapter 3](chapters/chapter_03_preprocessing_vad_aug.md) | `phase1_dsp/pipeline.py` | `labs/part_01/chapter_03_pipeline.py` | NB 01 | `test_phase1_dsp.py` |
 
-## All Six Textbook Parts Complete (Parts I–IV Core, Part V Indic Track, Part VI Frontier)
+## All Eight Textbook Parts Complete (Parts I–IV Core, Part V Indic Track, Part VI Frontier, Part VII Understanding/S2ST, Part VIII Live Agents)
 
 ### Part II — Automatic Speech Recognition (Complete — Chapters 4–9) + Diagrams 01–04
 - [x] Chapter 4: Speech recognition fundamentals, HMM, GMM, CTC → [Chapter 4](chapters/chapter_04_hmm_gmm_ctc.md) · `phase2_asr/ctc.py` · `labs/part_02/chapter_04_ctc.py`
@@ -51,3 +51,14 @@ Track each chapter across all five learning modalities: **Theory & Math (`docs/c
 - [x] Chapter 22: CosyVoice ($S^3$) & MaskGCT parallel masked codec synthesis → [Chapter 22](chapters/chapter_22_cosyvoice_maskgct.md) · `phase6_frontier/semantic_tts.py` · `labs/part_06/chapter_22_semantic_tts.py` · [Diagram 10](../diagrams/10-cosyvoice-maskgct.html)
 - [x] Chapter 23: Moshi, Mimi `12.5 Hz` Split-RVQ, Inner Monologue & Indic subword alignment → [Chapter 23](chapters/chapter_23_moshi_full_duplex.md) · `phase6_frontier/full_duplex.py` · `labs/part_06/chapter_23_full_duplex.py` · [Diagram 11](../diagrams/11-moshi-mimi.html)
 - [x] Notebook 6 & Tests → [Notebook 06](../notebooks/06_frontier_speech_llms.ipynb) · `tests/test_phase6_frontier.py`
+
+### Part VII — Speech Understanding, Audio-Language Models & S2ST (Complete — Chapters 24–26)
+- [x] Chapter 24: Audio Spectrogram Transformer, CLAP retrieval, Joint SLU, emotion/VAD & temporal event localization → [Chapter 24](chapters/chapter_24_speech_understanding.md) · `phase7_understanding/audio_understanding.py` · `labs/part_07/chapter_24_understanding.py`
+- [x] Chapter 25: Audio-Language Models (`SpeechGPT`, `SALMONN`, `Qwen2-Audio`, `Qwen2.5-Omni`), projectors & prompt-masked SFT → [Chapter 25](chapters/chapter_25_speech_llm.md) · `phase7_understanding/speech_llm.py` · `labs/part_07/chapter_25_speech_llm.py`
+- [x] Chapter 26: Speech-to-Speech Translation (`Translatotron`, `Seamless`) & training-free `kNN-VC` → [Chapter 26](chapters/chapter_26_s2st_vc.md) · `phase7_understanding/s2st_vc.py` · `labs/part_07/chapter_26_s2st_vc.py`
+- [x] Tests → `tests/test_phase7_understanding.py`
+
+### Part VIII — Real-Time Conversational Voice Agents (Complete — Chapters 27–28)
+- [x] Chapter 27: Turn-taking, causal Voice Activity Projection (`VAP`), backchannel/barge-in FSM & speculative tools → [Chapter 27](chapters/chapter_27_turn_taking.md) · `phase8_agents/turn_taking.py` · `labs/part_08/chapter_27_turn_taking.py`
+- [x] Chapter 28: WebRTC/Opus vs. WebSockets vs. SIP/RTP, RFC 3550 jitter buffer, bounded memory & orchestrator → [Chapter 28](chapters/chapter_28_voice_agent.md) · `phase8_agents/voice_agent.py` · `labs/part_08/chapter_28_voice_agent.py`
+- [x] Tests → `tests/test_phase8_agents.py`

@@ -114,6 +114,32 @@ Every concept, derivation, dataset claim, and architecture diagram in this repos
 - **`maskgct-2024`**: Y. Wang et al. (2024). *MaskGCT: Zero-Shot Text-to-Speech with Masked Generative Codec Transformer*. https://arxiv.org/abs/2409.00750
 - **`moshi-2024`**: A. Défossez et al. (2024). *Moshi: a speech-text foundation model for real-time dialogue* (Temporal/Depth LM, Inner Monologue, Mimi Split-RVQ). https://arxiv.org/abs/2410.00037
 
+### Part VII — Speech Understanding, Audio-Language Models & S2ST
+- **`ast-2021`**: Y. Gong, Y.-A. Chung, & J. Glass (2021). *AST: Audio Spectrogram Transformer*. https://arxiv.org/abs/2104.01778
+- **`clap-2022`**: B. Elizalde, S. Deshmukh, M. Al Ismail, & H. Wang (2022). *CLAP: Learning Audio Concepts From Natural Language Supervision*. https://arxiv.org/abs/2206.04769
+- **`beats-2022`**: S. Chen et al. (2022). *BEATs: Audio Pre-Training with Acoustic Tokenizers*. https://arxiv.org/abs/2212.09058
+- **`slurp-2020`**: E. Bastianelli, A. Vanzo, P. Swietojanski, & V. Rieser (2020). *SLURP: A Spoken Language Understanding Resource Package*. https://arxiv.org/abs/2011.13205
+- **`emotion2vec-2023`**: Z. Ma et al. (2023). *emotion2vec: Self-Supervised Pre-Training for Speech Emotion Representation*. https://arxiv.org/abs/2312.15185
+- **`audioset-2017`**: J. F. Gemmeke et al. (2017). *Audio Set: An ontology and human-labeled dataset for audio events*. IEEE ICASSP. https://doi.org/10.1109/ICASSP.2017.7952261
+- **`speechgpt-2023`**: D. Zhang et al. (2023). *SpeechGPT: Empowering Large Language Models with Intrinsic Cross-Modal Conversational Abilities*. https://arxiv.org/abs/2305.11000
+- **`salmonn-2023`**: C. Tang et al. (2023). *SALMONN: Towards Generic Hearing Abilities for Large Language Models*. https://arxiv.org/abs/2310.13289
+- **`qwen2-audio-2024`**: Y. Chu et al. (2024). *Qwen2-Audio Technical Report*. https://arxiv.org/abs/2407.10759
+- **`qwen25-omni-2025`**: J. Xu et al. (2025). *Qwen2.5-Omni Technical Report*. https://arxiv.org/abs/2503.20215
+- **`translatotron-2019`**: Y. Jia et al. (2019). *Direct speech-to-speech translation with a sequence-to-sequence model*. https://arxiv.org/abs/1904.06037
+- **`lee-discrete-s2st-2021`**: A. Lee et al. (2021). *Direct speech-to-speech translation with discrete units*. https://arxiv.org/abs/2107.05604
+- **`seamlessm4t-2023`**: L. Barrault et al. (2023). *SeamlessM4T: Massively Multilingual & Multimodal Machine Translation*. https://arxiv.org/abs/2308.11596
+- **`seamless-2023`**: L. Barrault et al. (2023). *Seamless: Multilingual Expressive and Streaming Speech Translation*. https://arxiv.org/abs/2312.05187
+- **`knn-vc-2023`**: M. Baas, B. van Niekerk, & H. Kamper (2023). *Voice Conversion With Just Nearest Neighbors*. https://arxiv.org/abs/2305.18975
+
+### Part VIII — Real-Time Conversational Voice Agents
+- **`vap-2022`**: E. Ekstedt & G. Skantze (2022). *Voice Activity Projection: Self-supervised Learning of Turn-taking Events*. https://arxiv.org/abs/2205.09812
+- **`dgslm-2022`**: T. A. Nguyen et al. (2022). *Generative Spoken Dialogue Language Modeling*. https://arxiv.org/abs/2203.16502
+- **`rfc-8825-webrtc`**: H. Alvestrand (2021). *RFC 8825: Overview: Real-Time Protocols for Browser-Based Applications*. https://datatracker.ietf.org/doc/rfc8825/
+- **`rfc-6716-opus`**: J.-M. Valin, K. Vos, & T. Terriberry (2012). *RFC 6716: Definition of the Opus Audio Codec*. https://datatracker.ietf.org/doc/rfc6716/
+- **`rfc-3550-rtp`**: H. Schulzrinne et al. (2003). *RFC 3550: RTP: A Transport Protocol for Real-Time Applications*. https://datatracker.ietf.org/doc/rfc3550/
+- **`rfc-6455-websocket`**: I. Fette & A. Melnikov (2011). *RFC 6455: The WebSocket Protocol*. https://datatracker.ietf.org/doc/rfc6455/
+- **`rfc-3261-sip`**: J. Rosenberg et al. (2002). *RFC 3261: SIP: Session Initiation Protocol*. https://datatracker.ietf.org/doc/rfc3261/
+
 ---
 
 ## Multilingual Datasets & Checkpoint Verification Sources (Part V)

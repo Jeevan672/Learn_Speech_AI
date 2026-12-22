@@ -1430,10 +1430,342 @@
       "url": "https://arxiv.org/abs/2410.00037",
       "notes": "Full-duplex speech-to-speech dialogue LM pairing Temporal + Depth Transformers, Inner Monologue text prefixing, and the 12.5 Hz Mimi Split-RVQ codec.",
       "parts": [
-        6
+        6,
+        8
       ],
       "chapters": [
-        23
+        23,
+        27
+      ]
+    },
+    {
+      "id": "ast-2021",
+      "title": "AST: Audio Spectrogram Transformer",
+      "authors": "Yuan Gong, Yu-An Chung, James Glass",
+      "year": 2021,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2104.01778",
+      "notes": "Pure attention-based patchified spectrogram encoder for audio scene and event classification.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        24
+      ]
+    },
+    {
+      "id": "clap-2022",
+      "title": "CLAP: Learning Audio Concepts From Natural Language Supervision",
+      "authors": "Benjamin Elizalde, Soham Deshmukh, Mahmoud Al Ismail, Huaming Wang",
+      "year": 2022,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2206.04769",
+      "notes": "Contrastive audio-text dual-encoder pretraining enabling zero-shot audio classification and retrieval.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        24
+      ]
+    },
+    {
+      "id": "beats-2022",
+      "title": "BEATs: Audio Pre-Training with Acoustic Tokenizers",
+      "authors": "Sanyuan Chen, Yu Wu, Chengyi Wang, et al.",
+      "year": 2022,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2212.09058",
+      "notes": "Iterative acoustic tokenization and masked audio pretraining for general sound, music, and speech understanding.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        24
+      ]
+    },
+    {
+      "id": "slurp-2020",
+      "title": "SLURP: A Spoken Language Understanding Resource Package",
+      "authors": "Emanuele Bastianelli, Andrea Vanzo, Pawel Swietojanski, Verena Rieser",
+      "year": 2020,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2011.13205",
+      "notes": "Benchmark dataset and evaluation for joint intent classification and entity/slot extraction from speech.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        24
+      ]
+    },
+    {
+      "id": "emotion2vec-2023",
+      "title": "emotion2vec: Self-Supervised Pre-Training for Speech Emotion Representation",
+      "authors": "Ziyang Ma, Zhisheng Zheng, Jiaxin Ye, et al.",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2312.15185",
+      "notes": "Universal self-supervised speech emotion representation pretraining.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        24
+      ]
+    },
+    {
+      "id": "audioset-2017",
+      "title": "Audio Set: An ontology and human-labeled dataset for audio events",
+      "authors": "Jort F. Gemmeke, Daniel P. W. Ellis, Dylan Freedman, et al.",
+      "year": 2017,
+      "kind": "paper",
+      "url": "https://doi.org/10.1109/ICASSP.2017.7952261",
+      "notes": "Large-scale multi-label ontology and dataset of 10-second environmental, music, and speech sound clips.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        24
+      ]
+    },
+    {
+      "id": "speechgpt-2023",
+      "title": "SpeechGPT: Empowering Large Language Models with Intrinsic Cross-Modal Conversational Abilities",
+      "authors": "Dong Zhang, Shimin Li, Xin Zhang, et al.",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2305.11000",
+      "notes": "Discrete speech-unit vocabulary interleaving inside an LLM for intrinsic speech-in/speech-out dialogue.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        25
+      ]
+    },
+    {
+      "id": "salmonn-2023",
+      "title": "SALMONN: Towards Generic Hearing Abilities for Large Language Models",
+      "authors": "Changli Tang, Wenyi Yu, Guangzhi Sun, et al.",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2310.13289",
+      "notes": "Dual Whisper + BEATs encoders connected via a window-level Q-Former adapter for generic hearing LLMs.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        25
+      ]
+    },
+    {
+      "id": "qwen2-audio-2024",
+      "title": "Qwen2-Audio Technical Report",
+      "authors": "Yunfei Chu, Jin Xu, Qian Yang, et al.",
+      "year": 2024,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2407.10759",
+      "notes": "Large-scale audio-language model supporting voice chat and audio analysis via continuous encoder projection.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        25
+      ]
+    },
+    {
+      "id": "qwen25-omni-2025",
+      "title": "Qwen2.5-Omni Technical Report",
+      "authors": "Jin Xu, Zhifang Guo, Jinzheng He, et al.",
+      "year": 2025,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2503.20215",
+      "notes": "End-to-end multimodal Thinker-Talker architecture for streaming text and speech responses.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        25
+      ]
+    },
+    {
+      "id": "translatotron-2019",
+      "title": "Direct speech-to-speech translation with a sequence-to-sequence model",
+      "authors": "Ye Jia, Ron J. Weiss, Fadi Biadsy, et al.",
+      "year": 2019,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/1904.06037",
+      "notes": "Pioneering direct end-to-end S2ST bypassing intermediate text translation.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        26
+      ]
+    },
+    {
+      "id": "lee-discrete-s2st-2021",
+      "title": "Direct speech-to-speech translation with discrete units",
+      "authors": "Ann Lee, Peng-Jen Chen, Changhan Wang, et al.",
+      "year": 2021,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2107.05604",
+      "notes": "Textless direct S2ST predicting discrete SSL semantic units decoded via a unit vocoder.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        26
+      ]
+    },
+    {
+      "id": "seamlessm4t-2023",
+      "title": "SeamlessM4T: Massively Multilingual & Multimodal Machine Translation",
+      "authors": "Seamless Communication, Loïc Barrault, Yu-An Chung, et al.",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2308.11596",
+      "notes": "Unified multilingual speech-to-speech, speech-to-text, and text-to-speech translation model.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        26
+      ]
+    },
+    {
+      "id": "seamless-2023",
+      "title": "Seamless: Multilingual Expressive and Streaming Speech Translation",
+      "authors": "Seamless Communication, Loïc Barrault, Yu-An Chung, et al.",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2312.05187",
+      "notes": "Adds prosody-preserving SeamlessExpressive and low-latency streaming EMMA attention to SeamlessM4T.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        26
+      ]
+    },
+    {
+      "id": "knn-vc-2023",
+      "title": "Voice Conversion With Just Nearest Neighbors",
+      "authors": "Matthew Baas, Benjamin van Niekerk, Herman Kamper",
+      "year": 2023,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2305.18975",
+      "notes": "Simple training-free any-to-any voice conversion replacing SSL frames via k-nearest target neighbors.",
+      "parts": [
+        7
+      ],
+      "chapters": [
+        26
+      ]
+    },
+    {
+      "id": "vap-2022",
+      "title": "Voice Activity Projection: Self-supervised Learning of Turn-taking Events",
+      "authors": "Erik Ekstedt, Gabriel Skantze",
+      "year": 2022,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2205.09812",
+      "notes": "Predicts future dual-speaker voice activity bins to distinguish turn yields from hold pauses.",
+      "parts": [
+        8
+      ],
+      "chapters": [
+        27
+      ]
+    },
+    {
+      "id": "dgslm-2022",
+      "title": "Generative Spoken Dialogue Language Modeling",
+      "authors": "Tu Anh Nguyen, Eugene Kharitonov, Jade Copet, et al.",
+      "year": 2022,
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2203.16502",
+      "notes": "Two-channel textless generative dialogue model producing natural backchannels, laughter, and turn timing.",
+      "parts": [
+        8
+      ],
+      "chapters": [
+        27
+      ]
+    },
+    {
+      "id": "rfc-8825-webrtc",
+      "title": "RFC 8825: Overview: Real-Time Protocols for Browser-Based Applications",
+      "authors": "H. Alvestrand",
+      "year": 2021,
+      "kind": "spec",
+      "url": "https://datatracker.ietf.org/doc/rfc8825/",
+      "notes": "IETF WebRTC protocol overview covering ICE, DTLS, SRTP, and real-time browser media transport.",
+      "parts": [
+        8
+      ],
+      "chapters": [
+        28
+      ]
+    },
+    {
+      "id": "rfc-6716-opus",
+      "title": "RFC 6716: Definition of the Opus Audio Codec",
+      "authors": "J.-M. Valin, K. Vos, T. Terriberry",
+      "year": 2012,
+      "kind": "spec",
+      "url": "https://datatracker.ietf.org/doc/rfc6716/",
+      "notes": "Low-latency interactive speech/music codec mandatory in WebRTC.",
+      "parts": [
+        8
+      ],
+      "chapters": [
+        28
+      ]
+    },
+    {
+      "id": "rfc-3550-rtp",
+      "title": "RFC 3550: RTP: A Transport Protocol for Real-Time Applications",
+      "authors": "H. Schulzrinne, S. Casner, R. Frederick, V. Jacobson",
+      "year": 2003,
+      "kind": "spec",
+      "url": "https://datatracker.ietf.org/doc/rfc3550/",
+      "notes": "Defines RTP media framing, RTCP reporting, and EWMA interarrival jitter estimation.",
+      "parts": [
+        8
+      ],
+      "chapters": [
+        28
+      ]
+    },
+    {
+      "id": "rfc-6455-websocket",
+      "title": "RFC 6455: The WebSocket Protocol",
+      "authors": "I. Fette, A. Melnikov",
+      "year": 2011,
+      "kind": "spec",
+      "url": "https://datatracker.ietf.org/doc/rfc6455/",
+      "notes": "Full-duplex framed messaging over a single TCP connection.",
+      "parts": [
+        8
+      ],
+      "chapters": [
+        28
+      ]
+    },
+    {
+      "id": "rfc-3261-sip",
+      "title": "RFC 3261: SIP: Session Initiation Protocol",
+      "authors": "J. Rosenberg, H. Schulzrinne, G. Camarillo, et al.",
+      "year": 2002,
+      "kind": "spec",
+      "url": "https://datatracker.ietf.org/doc/rfc3261/",
+      "notes": "Core VoIP and PSTN trunk session signaling specification.",
+      "parts": [
+        8
+      ],
+      "chapters": [
+        28
       ]
     }
   ]
