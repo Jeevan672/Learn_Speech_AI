@@ -16,6 +16,12 @@ By the end of Chapter 21, you can derive, implement, and benchmark modern fast t
 3. Why the 2D TDT lattice MUST allow **`d >= 0`** on non-blank emissions while forbidding **`d = 0` on `<blank>` transitions**, and how setting `D_max = 0` collapses TDT mathematically bit-for-bit onto `rnnt_loss_from_scratch`.
 4. How `tdt_greedy_decode` achieves `1.5×–2.8×` inference speedup and exact `-sigma` logit under-normalization tuning.
 
+> **In Plain English (No Math Needed):**
+> Imagine reading along with a live helper who taps your shoulder **every 40 milliseconds** to ask, "Did the speaker say a new letter yet?" — even during a long "aaaah" or a quiet pause. That's classic RNN-T: accurate, but it wastes most of its effort saying "nope, still waiting." **TDT (Token-and-Duration Transducer)** upgrades the helper to answer **two quick questions at once**: *(1) What sound did you hear?* and *(2) How far ahead can we jump?*
+> - **The big win:** Skip straight over steady vowels and silences in big strides instead of creeping forward one tiny frame at a time — cutting joint-network work dramatically.
+> - **The one rule to remember:** Silence/blank **must** advance at least 1 step (otherwise you'd stand still forever). Real letters are allowed to advance 0 steps so rapid bursts can emit multiple tokens on the exact same moment.
+> - **Read your way:** Look at Figure 21.1 and the Visual Atlas diagram first, then run `--demo`. Toggle **Full Math** in the top bar anytime you want to step through Section 2's DP calculation table!
+
 ---
 
 ## 1. The RNN-T Blank Bottleneck & Why Joint Duration Prediction Works

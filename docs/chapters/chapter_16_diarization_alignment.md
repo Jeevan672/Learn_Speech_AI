@@ -15,6 +15,11 @@ By the end of Chapter 16, you will be able to build and evaluate a complete mult
 3. Compute and decompose **Diarization Error Rate (DER)** via **Hungarian optimal speaker permutation matching** (`scipy.optimize.linear_sum_assignment`) into **Missed Speech (MISS)**, **False Alarm (FA)**, and **Speaker Confusion (SC)**.
 4. Pair ASR with **Forced Alignment** ([McAuliffe et al., 2017 — MFA](https://doi.org/10.21437/Interspeech.2017-1386); [Bain et al., 2023 — WhisperX](https://arxiv.org/abs/2303.00747)) via CTC Viterbi backtracking (`ctc_forced_align`) and overlap voting to attribute every English, Hindi, or Telugu word cleanly to its speaker.
 
+> **In Plain English (No Math Needed):**
+> In a podcast or meeting with multiple people, ordinary speech-to-text just dumps one wall of text. **Speaker Diarization** answers **"Who spoke when?"** — like adding speaker name tags to a screenplay.
+> - **How it works:** Chop the recording into tiny chunks, summarize what each chunk *sounds like* (a baseline acoustic fingerprint here — production systems use trained neural voice embeddings), and group similar chunks into Speaker A vs. Speaker B clusters.
+> - **Forced Alignment:** Once you have the transcript, match each spoken word back to its exact start and end timestamp.
+
 ---
 
 ## 1. The Diarization Problem: "Who Spoke When?"

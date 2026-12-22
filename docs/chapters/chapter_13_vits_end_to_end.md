@@ -16,6 +16,11 @@ By the end of Chapter 13, you will understand—both geometrically and in workin
 3. How **Invertible Normalizing Flows** (`AffineCouplingFlow`) warp simple factorized Gaussian phoneme priors into complex, expressive multi-modal acoustic distributions with exact log-determinant accounting.
 4. How **Monotonic Alignment Search (MAS)** ([Kim et al., 2020](https://arxiv.org/abs/2005.11129)) discovers optimal phoneme-to-frame durations dynamically without any external forced aligner (`MFA`).
 
+> **In Plain English (No Math Needed):**
+> Traditional TTS builds speech in two separate stages (*text → spectrogram → sound*), like baking a cake mix in two kitchens — mistakes from kitchen 1 leak into kitchen 2. **VITS** fuses both into **one single end-to-end model** (`text → waveform`).
+> - **Three clever pieces:** An internal aligner (**MAS**) automatically finds how long each sound lasts during training; a reversible translator (**Normalizing Flow**) lets the model add natural speaking variation without losing meaning; and a built-in vocoder renders crisp audio directly.
+> - **Read your way:** Play with the clickable `4×6` alignment grid below to watch the best path snap together automatically — you can skip the Jacobian equations unless you want the proof!
+
 ---
 
 ## 1. Eliminating the Two-Stage Mel Bottleneck

@@ -14,6 +14,12 @@ By the end of Chapter 24, you can design, analyze, and implement core audio unde
 3. How **Spoken Language Understanding (`SLU`)** ([SLURP, Bastianelli et al., 2020](https://arxiv.org/abs/2011.13205)), **Speech QA**, **audio captioning**, and **emotion/VAD paralinguistics** ([emotion2vec, Ma et al., 2023](https://arxiv.org/abs/2312.15185)) share frame encoders while outputting distinct temporal vs. pooled predictions.
 4. How hysteresis thresholding (`on_threshold` / `off_threshold`) turns frame probabilities into clean **`AudioEventSpan`** intervals evaluated by temporal **IoU-matched `F1`**.
 
+> **In Plain English (No Math Needed):**
+> Regular transcription only tells you *what words* were spoken — it misses sirens, laughter, angry tone, or what the speaker actually *wants*. This chapter turns audio into **full understanding**:
+> - **AST (Audio Tagging):** Treats a spectrogram like a photo split into puzzle tiles to spot overlapping sounds (dog barking + rain + speech at once).
+> - **CLAP (Audio Search):** Maps sounds and text descriptions into the same shared space so you can search recordings using plain sentences (*"glass breaking"*).
+> - **SLU, Emotion & Events:** Pulls out user intent, key details (dates/places), emotional tone, and exact start/end times for sound events without flickering.
+
 ---
 
 ## 1. Beyond Transcription: The Audio Intelligence Stack

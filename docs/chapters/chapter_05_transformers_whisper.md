@@ -16,6 +16,12 @@ By the end of Chapter 5, you will understand deeply—in geometric intuition, co
 3. Exact architecture specs of [Whisper (Radford et al., 2022)](https://arxiv.org/abs/2212.04356): `680,000` hours of weakly supervised training, `30`-second `2× Conv1d` stem (`3000 -> 1500` frames), `tiny` (`384`-d) vs. `large-v3` (`128`-Mel, `1280`-d) tensor contracts, and **multitask prompt prefixes**.
 4. Why encoder–decoder models suffer from **silence hallucinations**, **non-streaming latency**, and **UTF-8 byte inflation on Hindi & Telugu**—and how VAD and CTC/RNN-T fix them.
 
+> **In Plain English (No Math Needed):**
+> Instead of marching slice-by-slice with rigid alignment rules, **Attention** lets the model read the *entire* audio clip like a listener glancing back and forth across a timeline to write the next word.
+> - **Query, Key, Value analogy:** Imagine scanning a library shelf. Your **Query** is the question you're asking (*"what word comes next?"*), **Keys** are the labels on every audio slice, and **Values** are the actual acoustic clues inside those slices.
+> - **Whisper** takes 30 seconds of audio at a time, chops it into visual Mel-spectrogram patches, and uses simple prompt tags (like `<|hi|>` or `<|transcribe|>`) to handle transcription and translation in one unified model.
+> - **Read your way:** Click around the **Attention Heatmap** sandbox to see how words spotlight audio moments — the matrix arithmetic in Section 2.2 is optional!
+
 ---
 
 ## 1. Beyond Fixed Lattices: Why Attention-Based Encoder–Decoder Replaced Rigid Alignment

@@ -171,6 +171,59 @@
   }
   onThemeRedraw(syncDiagramFrames);
 
+  // 1b. Reading Mode switcher (Simple vs Full Math) + inline math-fold toggles
+  const READING_MODE_KEY = "speech-ai-reading-mode";
+  const modeBtns = Array.from(document.querySelectorAll(".mode-btn[data-reading-mode]"));
+  function setReadingMode(mode, resetFolds) {
+    const next = mode === "full" ? "full" : "simple";
+    root.setAttribute("data-reading-mode", next);
+    try { localStorage.setItem(READING_MODE_KEY, next); } catch (_) {}
+    modeBtns.forEach((b) => {
+      const isActive = b.getAttribute("data-reading-mode") === next;
+      b.classList.toggle("active", isActive);
+      b.setAttribute("aria-pressed", isActive ? "true" : "false");
+    });
+    if (resetFolds && next === "simple") {
+      document.querySelectorAll(".math-fold").forEach((wrap) => {
+        wrap.classList.remove("is-open");
+        const t = wrap.querySelector(".math-fold-toggle");
+        if (t) {
+          t.setAttribute("aria-expanded", "false");
+          const lbl = t.querySelector(".math-fold-label");
+          if (lbl) {
+            lbl.textContent = wrap.classList.contains("math-fold-trace")
+              ? "Show step-by-step calculation trace"
+              : "Show formula";
+          }
+        }
+      });
+    }
+  }
+  const initialMode = root.getAttribute("data-reading-mode") || (function () {
+    try { return localStorage.getItem(READING_MODE_KEY) || "simple"; } catch (_) { return "simple"; }
+  })();
+  setReadingMode(initialMode, false);
+  modeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => setReadingMode(btn.getAttribute("data-reading-mode"), true));
+  });
+
+  document.querySelectorAll(".math-fold-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const wrap = btn.closest(".math-fold");
+      if (!wrap) return;
+      const open = wrap.classList.toggle("is-open");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      const lbl = btn.querySelector(".math-fold-label");
+      if (lbl) {
+        if (wrap.classList.contains("math-fold-trace")) {
+          lbl.textContent = open ? "Hide calculation trace" : "Show step-by-step calculation trace";
+        } else {
+          lbl.textContent = open ? "Hide formula" : "Show formula";
+        }
+      }
+    });
+  });
+
   // 2. Sidebar active-tab persistence + mobile drawer backdrop dismissal
   const menuBtn = document.getElementById("menu-toggle");
   const sidebar = document.getElementById("sidebar-nav");

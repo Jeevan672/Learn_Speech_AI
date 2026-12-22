@@ -14,6 +14,11 @@ By the end of Chapter 27, you can engineer responsive conversational timing for 
 3. Implement an event-driven **`TurnTakingStateMachine`** separating short **backchannels** (`"mm-hmm"`, `<= 250 ms`) from true **barge-in interruptions** (`>= 300 ms`) using monotonic `turn_id` cancellation epochs.
 4. Quantify how **speculative parallel tool execution + filler acknowledgement** (`SpeculativeToolScheduler`) slashes perceived tool-call TTFB by **`550 ms`**.
 
+> **In Plain English (No Math Needed):**
+> Nothing feels more robotic than an assistant that cuts you off when you pause to think — or keeps blabbering after you interrupt! Good **turn-taking** relies on two simple ideas:
+> - **Voice Activity Projection (VAP):** Instead of guessing only *"is it silent right now?"*, predict whether the person is *about to finish* or just pausing mid-thought (like watching a conversation partner breathe in).
+> - **Backchannel vs. Barge-In:** Short nods like *"uh-huh"* or *"haan"* mean *"keep talking"*; real interruptions cancel the old reply instantly using a **turn ID** so stale audio never leaks out late.
+
 ---
 
 ## 1. Beyond Basic VAD: Hold vs. Yield Turn-Taking

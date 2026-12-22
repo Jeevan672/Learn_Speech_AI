@@ -15,6 +15,12 @@ By the end of Chapter 4, you will understand—first physically and conceptually
 3. How **Connectionist Temporal Classification (CTC)** eliminates manual frame-level labels using one innovation—the **`<blank>` ($\varnothing$) symbol**—and why double letters (`"ll"`) require an intervening blank.
 4. How to evaluate a complete **4-frame × 5-state log-space CTC Forward–Backward DP table** by hand, read the exact analytical softmax gradient $p_t(k) - \sum_{s: l'_s = k} \gamma_t(s)$, and recognize where CTC's **conditional independence assumption** hits a ceiling.
 
+> **In Plain English (No Math Needed):**
+> Here is the central puzzle of speech-to-text: someone says `"cat"` in **100 tiny audio slices**, and you do **not** know which slices hold `"c"`, `"a"`, or `"t"`.
+> - **The old way (HMM–GMM):** Guess the exact boundary for every tiny sound fragment separately.
+> - **The clever breakthrough (CTC):** Let the model output a letter *or* a special **`<blank>`** ("nothing new yet") on every slice, then **squash repeated letters and erase blanks** (`Ø, c, c, Ø, a, a, t` → `"cat"`). To keep double letters like `"hello"` alive, the model simply drops a blank between the two `"l"`s!
+> - **Read your way:** Try the interactive **CTC Collapser** widget in this chapter first — you'll understand the core idea in 30 seconds without touching a single Greek letter.
+
 ---
 
 ## 1. The Alignment Mystery: Why Speech-to-Text Is Not Frame Classification

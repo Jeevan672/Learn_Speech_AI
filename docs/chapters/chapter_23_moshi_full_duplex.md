@@ -16,6 +16,11 @@ By the end of Chapter 23, you can engineer full-duplex speech-to-speech foundati
 3. How **Moshi** runs a large causal **Temporal Transformer** across `80 ms` frames simultaneously reading `user_audio`, `system_audio`, and **Inner Monologue** text, plus a fast **Depth Transformer** modeling `K` codebook sub-steps within each single frame.
 4. Why naive English byte-level Inner Monologue breaks under **Hindi & Telugu speech** (`3×` UTF-8 byte expansion outruns `12.5 Hz` audio slots!)—and how **Indic SentencePiece subwords** restore clean synchronous text-audio alignment!
 
+> **In Plain English (No Math Needed):**
+> Traditional voice assistants work like a **walkie-talkie**: wait for you to stop → transcribe → think → speak. **Full-duplex models like Moshi** work like a **real phone call** — listening and speaking *at the same time*, able to laugh, pause, or pause naturally when interrupted.
+> - **Mimi codec (`12.5 Hz`):** Packs audio into ultra-compact ticks (just `12.5` ticks per second, `~1.1 kbps`), keeping meaning cleanly in the first layer and fine voice detail in the rest.
+> - **Inner Monologue & Indic tip:** The model silently thinks in text tokens right alongside its voice — and using a Hindi/Telugu-friendly tokenizer stops text tokens from lagging behind audio ticks.
+
 ---
 
 ## 1. Mimi: Causal Streaming Split-RVQ at `12.5 Hz` (`1.1 kbps`)

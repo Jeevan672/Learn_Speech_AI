@@ -16,6 +16,11 @@ By the end of Chapter 12, you will understand how every modern vocoder converts 
 3. How **WaveNet** models raw `16 kHz` samples autoregressively with exponentially dilated causal convolutions, and how **WaveGlow** parallelizes waveform synthesis via invertible flows.
 4. How **HiFi-GAN** hits real-time studio fidelity via **Multi-Receptive Field Fusion (MRF)** + **Multi-Period Discriminator (MPD)** + **Multi-Resolution STFT Loss**, and why **Vocos** removes transposed-conv checkerboard glitches using direct complex iSTFT prediction.
 
+> **In Plain English (No Math Needed):**
+> Acoustic models like FastSpeech 2 only paint the **sheet music** (a Mel spectrogram) — you still can't hear sheet music! A **vocoder** is the **orchestra** that turns that picture back into playable sound waves.
+> - **The catch:** Spectrograms throw away fine wave timing (*phase*), so the vocoder must plausibly rebuild it.
+> - **Evolution in one glance:** **Griffin–Lim** guesses phase mathematically (fast but buzzy) → **WaveNet** draws one sound sample at a time (gorgeous but slow) → **HiFi-GAN** uses multi-scale judges to sound crisp in real time → **Vocos** predicts frequency waves directly for blistering speed.
+
 ---
 
 ## 1. The Phase Reconstruction Problem

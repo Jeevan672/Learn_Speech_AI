@@ -16,6 +16,11 @@ By the end of Chapter 11, you will master both eras of Mel-spectrogram synthesis
 3. Why autoregressive TTS suffers **word skipping, endless loops, and slow linear inference latency**, and how **FastSpeech 2** solves all three via parallel Feed-Forward Transformers + a **Variance Adaptor**.
 4. How `One TTS Alignment` eliminates brittle autoregressive teachers using soft forward-sum + hard Viterbi extraction ([Badlani et al., 2021](https://arxiv.org/abs/2108.10447)).
 
+> **In Plain English (No Math Needed):**
+> Turning 10 letters into 250 audio slices is a **one-to-many** job: you can say the exact same word fast, slow, cheerful, or tired.
+> - **Tacotron 2** speaks **one slice at a time** (like a careful narrator reading word by word) — natural, but sometimes loses its place, repeats a word, or skips to the end.
+> - **FastSpeech 2** plans ahead like a musical score: first predict *how long* each sound lasts, *how high* the pitch goes, and *how loud* it is — then draw **every audio slice in parallel** at once. Fast, controllable, and great for testing speed sliders (try the live Telugu **పలు / పాలు** widget!).
+
 ---
 
 ## 1. The One-to-Many Challenge: Why ASR Mirrors Don't Automatically Work

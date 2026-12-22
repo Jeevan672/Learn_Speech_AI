@@ -16,6 +16,11 @@ By the end of Chapter 9, you will understand—in streaming geometry, explicit l
 3. How the **RNN-Transducer (RNN-T)** ([Graves, 2012](https://arxiv.org/abs/1211.3711)) combines acoustic frames + autoregressive Prediction LSTM on a **2D `(T × U+1)` lattice**, verified numerically with a worked **`3 × 3` `alpha(t, u)` table** including terminal blank exit.
 4. How `ChunkedStreamingASR` tunes chunk vs. hangover latency and how `ctc_forced_align` pins exact token boundaries in linear frame sweeps.
 
+> **In Plain English (No Math Needed):**
+> Offline transcribers like Whisper can wait until you finish speaking and rewind the whole recording. **Live captioning and voice assistants cannot wait** — they can only hear the *past and present*, never the future.
+> - **Conformer:** Combines two strengths — *local ears* (spotting nearby sound transitions) and *global context* (connecting words across a sentence) — with **causal padding** so it never peeks ahead into future audio.
+> - **RNN-T (Transducer):** Think of a live stenographer who types words as fast as you talk *and* keeps track of grammar already typed so far. Step downward when waiting on audio (`<blank>`), step right when typing a new letter!
+
 ---
 
 ## 1. Conformer & Strict Streaming Causality

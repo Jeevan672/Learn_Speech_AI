@@ -17,6 +17,12 @@ By the end of Chapter 2, you will grasp the complete conceptual journey from vib
 4. Why single global spectra erase word order and how the **Short-Time Fourier Transform (STFT)** balances consonant sharpness vs. pitch detail under time–frequency uncertainty and **COLA** invertibility.
 5. How cochlea mechanics shape the **Mel scale** (HTK vs. Slaney), why log compression matches loudness perception, how the **Cepstrum / MFCC** disentangles pitch from vocal-tract shape, and why neural ASR evolved from `39`-dim MFCCs to `80`-bin log-Mels.
 
+> **In Plain English (No Math Needed):**
+> A **waveform** shows *how loud* a sound is over time, like watching volume bounce on a meter. A **spectrogram** (built using the Fourier transform) is like **sheet music**: it shows *which notes* (low bass vs. crisp *s* hiss) are playing at every instant.
+> - **Why Mel?** Human ears notice tiny pitch changes in low voices far better than huge jumps at high whistles — so the **Mel scale** stretches the low notes and squeezes the high ones, just like your ear does.
+> - **Why MFCCs?** They summarize the *shape* of that sheet music into ~13 compact numbers per slice — great for distinguishing *"ee"* from *"ah"*.
+> - **Read your way:** Stick to the pictures and the Mel slider on your first read; expand the Fourier/DCT equations only if you want the exact algebra.
+
 ---
 
 ## 1. Seeing Sound by Frequency Instead of Time

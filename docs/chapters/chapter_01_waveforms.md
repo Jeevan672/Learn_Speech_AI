@@ -16,6 +16,12 @@ By the end of Chapter 1, you will understand—first physically and conceptually
 4. How loudness works on logarithmic **decibel (dBFS)** scales, why uniform quantization produces background hiss and distortion, how **TPDF dithering** smooths quiet sounds, and how **G.711 $\mu$-law** bridges 1970s telephony and modern neural vocoders.
 5. How uncompressed `.wav` files sit on disk, why this textbook standardizes audio I/O on `python-soundfile`, and how `25 ms` overlapping frames let us read energy, noisiness, and vocal pitch ($F_0$) directly from time-domain waveforms.
 
+> **In Plain English (No Math Needed):**
+> Think of sound as **ripples on a pond** made by your throat and mouth. A microphone simply writes down how high the ripple is **16,000 times every second** — like a super-fast flipbook of air pressure.
+> - **Why speech looks messy to computers:** Shift the same word `"hello"` by half a millisecond and your ear hears nothing different, yet every number in the computer's list changes.
+> - **The big picture:** Your vocal cords create the *buzz* (or hiss for letters like *s*), and your tongue and lips shape that buzz into vowels and consonants — just like a musician shaping air inside a trumpet.
+> - **Read your way:** Skip the decibel and bit-depth formulas on your first pass — play with the live browser audio lab and come back to the math whenever you want exact numbers.
+
 ---
 
 ## 1. Why Speech Is Harder Than Text or Images

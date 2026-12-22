@@ -15,6 +15,12 @@ By the end of Chapter 18, you will deploy efficient, observable speech services 
 3. Build a **length-sorting `DynamicBatchQueue`** reducing zero-padding FLOPs across mixed utterance lengths.
 4. Expose `/health`, Prometheus `/metrics`, `POST /v1/transcribe`, and bi-directional **WebSocket `/v1/stream-asr`** via **[FastAPI](https://fastapi.tiangolo.com/)** (`create_fastapi_app`).
 
+> **In Plain English (No Math Needed):**
+> Huge neural models can run sluggishly or run out of memory on everyday laptops and phones. This chapter shows three practical tricks for **serving voice AI efficiently**:
+> - **Quantization (INT8):** Shrink bulky 32-bit decimal weights into compact 8-bit integers (almost `4×` smaller storage!), using one scale per row (*per-channel*) so a single giant outlier doesn't squash quiet numbers to zero. *(Note: real speedups also require fused INT8 compute kernels like ONNX Runtime.)*
+> - **Dynamic Batching:** Group similar-length clips together so short requests aren't stuck waiting on long ones filled with blank padding.
+> - **Clean API & Bounded Metrics:** Expose REST/WebSocket endpoints with fixed-size latency history so long-running servers never leak memory.
+
 ---
 
 ## 1. Quantization & Memory Bandwidth: Why Speech Models Are Memory-Bound

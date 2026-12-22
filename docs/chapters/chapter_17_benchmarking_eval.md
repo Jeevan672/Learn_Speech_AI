@@ -15,6 +15,11 @@ By the end of Chapter 17, you will measure ASR, TTS, and system latency scientif
 3. Prove whether a `0.8%` WER drop is real signal or test-set noise using **Paired Bootstrap Resampling** ([Bisani & Ney, 2004](https://doi.org/10.1109/ICASSP.2004.1326009)).
 4. Separate **human perceptual MOS** vs. learned **UTMOS** ([Saeki et al., 2022](https://arxiv.org/abs/2204.02152)) vs. physical DSP metrics, and track **RTF** alongside tail latency (`p95`, `p99`) instead of deceptive mean latency.
 
+> **In Plain English (No Math Needed):**
+> Never trust *"it sounds okay to me"* when shipping a voice system — one tiny change can quietly break Hindi, Telugu, or quiet callers. This chapter gives you the **report card**.
+> - **Accuracy:** Count total mistakes divided by total spoken words (**corpus WER**) or characters (**CER**) — *not* a naive average that lets one short bad clip drown out a long perfect recording.
+> - **Speed & Quality:** Track **RTF** (does it run faster than real-time?), **p95/p99 latency** (worst-case caller waits), and acoustic similarity proxies — plus bootstrap checks so you know if an improvement is real or luck.
+
 ---
 
 ## 1. Accuracy Metrics: WER, CER & Significance Testing

@@ -16,6 +16,12 @@ By the end of Chapter 6, you will understand—first physically and conceptually
 3. Exact `ConvFeatureEncoder` `(5, 2, 2, 2, 2, 2, 2)` output-length & **receptive-field arithmetic** (`400` samples = `25 ms` window sliding every `320` samples = `20 ms`), plus concrete **InfoNCE contrastive loss** & **Gumbel codebook diversity entropy** arithmetic.
 4. How **HuBERT** replaces Gumbel/InfoNCE with offline **k-means + masked cross-entropy**, and why **intermediate Transformer layers** often transfer better than top layers for downstream ASR (depending on pretraining domain, language mix, and benchmark).
 
+> **In Plain English (No Math Needed):**
+> Typing transcripts for millions of hours of audio is wildly expensive — especially for languages like Hindi and Telugu. **Self-supervised learning** lets a model teach itself how speech *sounds* using **unlabeled** recordings first, just like a baby listening for months before reading.
+> - **Wav2Vec 2.0:** Hides short snippets of audio and asks the model to pick the true missing piece from a lineup of distractors.
+> - **HuBERT:** Groups similar-sounding chunks into rough clusters ("sound families") and plays fill-in-the-blank over masked stretches.
+> - **The payoff:** Once pre-trained on raw audio alone, you can often fine-tune on far less labeled data than training from scratch.
+
 ---
 
 ## 1. The Labeled Data Bottleneck (Especially Outside English)

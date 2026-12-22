@@ -15,6 +15,11 @@ By the end of Chapter 20, you can architect, instrument, and debug a complete pr
 3. Enforce **multilingual contract integrity** (`en`, `hi`, `te` NFC Unicode, checkpoint manifest verification, voice-cloning consent gates) across both ASR input and TTS output stages.
 4. Profile memory/latency savings cleanly on CPU and Apple Silicon (`arm64`) via `EndToEndVoiceCapstone`.
 
+> **In Plain English (No Math Needed):**
+> Everything from Chapters 1–19 clicks together here like Lego blocks into **one working voice pipeline**:
+> - Clean up the microphone audio → identify who spoke → transcribe speech (`en`/`hi`/`te`) → run text normalization & pronunciation rules → synthesize a reply in compact quantized form → measure speed and latency end to end.
+> - Remember: our tiny classroom models demonstrate *how every wire connects* cleanly on a laptop; real production systems swap in large trained checkpoints and benchmarked GPUs.
+
 ---
 
 ## 1. The Complete Voice AI Dataflow

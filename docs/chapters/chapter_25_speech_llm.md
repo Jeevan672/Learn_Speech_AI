@@ -14,6 +14,11 @@ By the end of Chapter 25, you can architect and verify multimodal audio-language
 3. Implement **prompt-masked multimodal instruction tuning** (`TinyAudioLanguageModel`) ensuring cross-entropy gradients backpropagate strictly through assistant response tokens.
 4. Distinguish **omni-modal streaming Thinker-Talker architectures** (`Qwen2.5-Omni`, [Xu et al., 2025](https://arxiv.org/abs/2503.20215)) from turn-based audio-chat LLMs and explain audio chain-of-thought reasoning trade-offs.
 
+> **In Plain English (No Math Needed):**
+> Text LLMs like ChatGPT only understand words, while speech encoders only understand sound patterns. An **Audio-LLM** connects the two with a **translator bridge (projector)**:
+> - **Why compress?** A 10-second clip creates hundreds of tiny audio slices — way too many tokens to feed raw into an LLM without slowing it down. Small conv layers or a **Windowed Q-Former** pack them into fewer, smarter summary tokens.
+> - **Smart training:** During instruction tuning, we only grade the model on **its own spoken/text answer**, ignoring the user's prompt so it learns to reply helpfully instead of repeating questions.
+
 ---
 
 ## 1. Continuous Adapters vs. Discrete Audio Tokens

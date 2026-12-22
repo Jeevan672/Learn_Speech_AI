@@ -16,6 +16,11 @@ By the end of Chapter 22, you can build and compare frontier decoupled TTS pipel
 3. How **MaskGCT** ([Wang et al., 2024](https://arxiv.org/abs/2409.00750)) removes autoregressive decoding altogether via parallel Bernoulli training under cosine schedule $\gamma(t) = \cos(\pi t / 2)$ and multi-step **confidence-ranked iterative unmasking**.
 4. How `compute_code_phoneme_separability` measures $H(\text{phoneme} \mid \text{code})$ and majority-phoneme purity numerically.
 
+> **In Plain English (No Math Needed):**
+> Older voice-cloning models tried to predict *words* and *voice timbre* tangled together one tiny token at a time — slow and prone to pronunciation slips. Both **CosyVoice** and **MaskGCT** fix this by **separating "what is said" from "who is speaking"**:
+> - **CosyVoice ($S^3$):** Extracts clean "meaning/sound" codes from inside a speech recognizer (stripping away voice color), then uses smooth **Flow Matching** to paint the target speaker's voice onto it.
+> - **MaskGCT:** Works like filling in a crossword puzzle in **parallel rounds** — guess the easiest blanks first, lock them in, and repeat until the whole clip is done in just a handful of passes!
+
 ---
 
 ## 1. CosyVoice & Supervised Semantic Speech ($S^3$) Tokenization

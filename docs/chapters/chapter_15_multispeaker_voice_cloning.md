@@ -15,6 +15,11 @@ By the end of Chapter 15, you will understand—technically and ethically—how 
 3. How **YourTTS** ([Casanova et al., 2021](https://arxiv.org/abs/2112.02418)), **Meta MMS-TTS**, and **AI4Bharat Indic-TTS / IndicF5** separate *linguistic phonemes* from *speaker timbre*—cloning an English voice cleanly into **Telugu** or **Hindi** while guarding against foreign accent leakage and unverified checkpoint claims (**Qwen3-TTS** lacks Indic languages!).
 4. Why **speaker consent verification (`verify_voice_cloning_consent`) and watermarking** are non-negotiable engineering requirements in real systems.
 
+> **In Plain English (No Math Needed):**
+> Earlier chapters built one fixed voice. Here we split speech into **two knobs**: *what words are said* and *whose voice says them*.
+> - **Speaker Embeddings ("Voice Fingerprint"):** A short audio sample gets boiled down into a compact summary vector capturing vocal timbre — plug in a new speaker's fingerprint and the model reads any sentence in that voice.
+> - **Style Tokens (GST):** Extra learned knobs that capture expressiveness (calm, energetic, soft) — and because voice cloning can be misused, always gate it behind **explicit speaker consent**.
+
 ---
 
 ## 1. Zero-Shot Speaker Embeddings: Disentangling Who Speaks From What Is Said

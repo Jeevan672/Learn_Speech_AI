@@ -16,6 +16,12 @@ By the end of Chapter 3, you will understand—first from physical acoustics and
 4. Why feeding unsegmented silence into encoder–decoder ASR triggers text **hallucinations**, and how **energy + ZCR + hangover smoothing** preserves tiny stop-consonant closures and aspirated releases.
 5. How **polyphase resampling** converts sample rates safely without spectral images or aliasing, and what physical invariances waveform perturbations and **SpecAugment** teach modern Speech AI models.
 
+> **In Plain English (No Math Needed):**
+> Real recordings contain traffic, fan hum, silence, and room echo — never clean studio audio. This chapter is your **audio cleanup and training-prep toolkit**.
+> - **Filters & Denoisers:** Remove rumble/hiss (just like lowering the bass knob or turning on noise cancellation during a call).
+> - **VAD (Voice Activity Detection):** A smart gatekeeper that notices *"someone is speaking now"* vs. *"just background silence,"* plus a short **hangover** pause so it doesn't accidentally chop the middle of a word.
+> - **Augmentation (SpecAugment & Reverb):** Slightly mess up clean training audio (mask small patches or add faint echo) so the AI learns to handle messy real-world rooms.
+
 ---
 
 ## 1. From Clean Lab Signals to Messy Microphones

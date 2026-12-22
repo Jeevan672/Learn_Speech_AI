@@ -15,6 +15,11 @@ By the end of Chapter 14, you will understand—conceptually and in PyTorch code
 3. How **VALL-E** ([Wang et al., 2023](https://arxiv.org/abs/2301.02111)) splits RVQ synthesis into **Autoregressive (AR) Stage-0 prosody** + **Non-Autoregressive (NAR) acoustic detail**.
 4. Why **Conditional Flow Matching** ([Lipman et al., 2022](https://arxiv.org/abs/2210.02747)) straightens probability paths so **Matcha-TTS** ([Mehta et al., 2023](https://arxiv.org/abs/2309.03199)) and **F5-TTS / IndicF5** ([Chen et al., 2024](https://arxiv.org/abs/2410.06885); [AI4Bharat IndicF5](https://github.com/AI4Bharat/IndicF5)) synthesize speech in **`4–16` ODE evaluations**—with final naturalness depending jointly on architecture, solver choice, training data, and step count!
 
+> **In Plain English (No Math Needed):**
+> Modern voice generators don't have to predict smooth waveforms directly — they borrow **two big ideas** from text LLMs and image generators:
+> - **Audio Codecs (RVQ) + VALL-E:** Compress sound into stacked stacks of discrete "audio words" — layer 1 captures the rough shape, and each extra layer fills in finer texture and crispness (like sketching outlines first, then shading).
+> - **Flow Matching (OT-CFM):** Start from pure static noise and smoothly steer it along a **straight path** into clear speech in just a handful of steps — think of walking straight across a field instead of zigzagging through a maze!
+
 ---
 
 ## 1. Discrete Audio Tokenization: Why Residual Vector Quantization (RVQ)?

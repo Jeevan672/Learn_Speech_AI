@@ -220,6 +220,20 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert "Back to 21. TDT Transducers" in tdt_code_page
     assert 'nav-link active" href="../chapters/chapter-21.html"' in tdt_code_page
 
+    # Verify Plain-English guides & Simple vs Full Math progressive disclosure across all 28 chapters
+    assert 'id="mode-simple"' in ch1
+    assert 'id="mode-math"' in ch1
+    assert "speech-ai-reading-mode" in js
+    assert "plain-english-card" in css
+    assert "math-fold-toggle" in css
+    for n in range(1, 29):
+        cn_soup = BeautifulSoup((out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8"), "html.parser")
+        assert len(cn_soup.select(".plain-english-card")) >= 1, f"Chapter {n} missing Plain-English guide card"
+    ch21_soup = BeautifulSoup((out_dir / "chapters" / "chapter-21.html").read_text(encoding="utf-8"), "html.parser")
+    assert len(ch21_soup.select(".math-fold-trace")) >= 1, "Chapter 21 should fold its worked trace in Simple mode"
+    assert len(ch21_soup.select(".math-fold-eq")) >= 1, "Chapter 21 should fold standalone formulas in Simple mode"
+    assert len(ch21_soup.select(".math-tag")) >= 1, "Chapter 21 calculation quiz items should carry math-tag"
+
     idx_html = (out_dir / "index.html").read_text(encoding="utf-8")
     assert "Part VII — Speech Understanding" in idx_html
     assert "Part VIII — Real-Time Voice Agents" in idx_html

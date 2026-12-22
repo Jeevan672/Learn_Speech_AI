@@ -14,6 +14,11 @@ By the end of Chapter 26, you will understand how direct speech-to-speech system
 3. Implement training-free **kNN-VC** ([Baas et al., 2023](https://arxiv.org/abs/2305.18975)) swapping speaker timbre via nearest-neighbor SSL frame lookup while preserving source timing and cadence.
 4. Distinguish cross-lingual **expressive streaming dubbing** ([Seamless, Barrault et al., 2023](https://arxiv.org/abs/2312.05187)) from monolingual voice cloning, and measure **log-$F_0$ Pearson correlation** + **semitone RMSE**.
 
+> **In Plain English (No Math Needed):**
+> Want someone speaking Telugu to be heard fluently in English — *in their own voice*? This chapter compares two ways to cross languages and swap voices:
+> - **Cascaded (`ASR → Translate → TTS`):** Easy to debug because you can read the intermediate text, but mistakes snowball across three separate hops and add delay.
+> - **Direct Speech-to-Speech & kNN-VC:** Skip straight from source audio units to target audio units — and with **kNN-VC**, swap any speaker's voice without retraining by simply matching each sound snippet to the closest-sounding piece from the target speaker's recordings!
+
 ---
 
 ## 1. Cascaded Pipelines vs. Direct Speech-to-Speech Translation

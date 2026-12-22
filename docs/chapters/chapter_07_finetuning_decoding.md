@@ -15,6 +15,12 @@ By the end of Chapter 7, you will understand—conceptually, numerically, and in
 3. How to compute **CTC Prefix Beam Search** (`p_blank` vs. `p_nonblank`) by hand over a concrete **3-frame emission table**, proving numerically how summing collapsed paths beats greedy argmax and cleanly supports double letters + **Shallow LM Fusion**.
 4. Exact **LoRA** parameter and AdamW memory savings on a `1024 × 1024` attention projection (`rank = 8`), plus how freezing early CNN stems defeats catastrophic forgetting.
 
+> **In Plain English (No Math Needed):**
+> Once a speech model hears audio and guesses probabilities for each letter, three practical building blocks turn those raw guesses into great transcripts without breaking your GPU budget:
+> - **Tokenizers:** How text gets chopped into pieces — single letters, common word chunks (subwords), or raw computer bytes.
+> - **Beam Search + Language Model:** Instead of blindly grabbing the #1 guess on every slice (*Greedy*), **Beam Search** keeps the top several candidate spellings alive and checks which sounds like real words (*Prefix Beam*).
+> - **LoRA:** Instead of rewriting all 240 million settings inside a big model, attach tiny "sticky-note" adapters (`<1%` extra size) to customize it cheaply.
+
 ---
 
 ## 1. Speech Tokenization: Characters vs. Subwords vs. UTF-8 Bytes

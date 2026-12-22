@@ -770,7 +770,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ title }} · Speech AI From Scratch</title>
-  <script>(function(){try{var t=localStorage.getItem("speech-ai-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+  <script>(function(){try{var t=localStorage.getItem("speech-ai-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);var m=localStorage.getItem("speech-ai-reading-mode")||"simple";document.documentElement.setAttribute("data-reading-mode",m==="full"?"full":"simple");}catch(_){document.documentElement.setAttribute("data-reading-mode","simple");}})();</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="{{ fonts_css }}" rel="stylesheet">
@@ -787,6 +787,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       </a>
     </div>
     <div class="topbar-actions">
+      <div class="mode-switch" role="group" aria-label="Reading mode">
+        <button id="mode-simple" class="mode-btn" type="button" data-reading-mode="simple" title="Keep plain-English explanations, diagrams, and widgets open; tuck heavy math and worked tables into expandable cards">Simple</button>
+        <button id="mode-math" class="mode-btn" type="button" data-reading-mode="full" title="Expand every equation, derivation, and worked numerical calculation"><span class="hide-xs">Full </span>Math</button>
+      </div>
       <button id="search-trigger" class="search-trigger" type="button">
         <span class="label">Search chapters, math, refs…</span>
         <kbd>/</kbd>
@@ -1162,6 +1166,95 @@ def _transform_quiz_blocks(soup: BeautifulSoup) -> None:
         ol.replace_with(quiz_wrap)
 
 
+_TRACE_HEADING_RE = re.compile(
+    r"(?:worked\s+(?:numerical|signal|statistical|algorithmic|code-mixing)|worked\s+arithmetic|"
+    r"exact\s+7-layer\s+conv|concrete\s+parameter\s+&\s+adamw|causal\s+index\s+trace|"
+    r"exact\s+12\.5\s+hz\s+bitrate)",
+    re.I,
+)
+
+
+def _apply_accessible_reading_layers(soup: BeautifulSoup) -> int:
+    """Style Plain-English cards, tag calculation quizzes, and fold heavy math for Simple mode."""
+    for bq in soup.find_all("blockquote"):
+        head_txt = bq.get_text(" ", strip=True).lower()[:48]
+        if "in plain english" in head_txt:
+            bq["class"] = [*(bq.get("class") or []), "plain-english-card"]
+
+    for card in soup.select(".quiz-item"):
+        q_div = card.select_one(".quiz-q")
+        if q_div is not None and re.search(r"\((?:Calculation|Numerical)\b", q_div.get_text(" ", strip=True)):
+            badge = soup.new_tag("span", attrs={"class": "math-tag"})
+            badge.string = "Optional Calculation"
+            q_div.append(" ")
+            q_div.append(badge)
+
+    fold_count = 0
+    # 1. Wrap heavy worked numerical / calculation trace sections (keeping heading visible for TOC)
+    headings = list(soup.find_all(["h2", "h3"]))
+    for h in headings:
+        if h.find_parent(class_="math-fold-body") is not None:
+            continue
+        htext = h.get_text(" ", strip=True)
+        htext_l = htext.lower()
+        if "self-check quiz" in htext_l or "guided exercises" in htext_l:
+            continue
+        if not _TRACE_HEADING_RE.search(htext):
+            continue
+        level = int(h.name[1])
+        siblings = []
+        cur = h.next_sibling
+        while cur is not None:
+            cname = getattr(cur, "name", None)
+            if cname == "hr":
+                break
+            if cname in ("h1", "h2", "h3") and int(cname[1]) <= level:
+                break
+            siblings.append(cur)
+            cur = cur.next_sibling
+        # Skip whitespace-only segments
+        if not any(getattr(n, "name", None) or str(n).strip() for n in siblings):
+            continue
+        wrap = soup.new_tag("div", attrs={"class": "math-fold math-fold-trace"})
+        btn = soup.new_tag("button", attrs={"class": "math-fold-toggle", "type": "button", "aria-expanded": "false"})
+        b_badge = soup.new_tag("span", attrs={"class": "math-fold-badge"})
+        b_badge.string = "Optional Math"
+        b_lbl = soup.new_tag("span", attrs={"class": "math-fold-label"})
+        b_lbl.string = "Show step-by-step calculation trace"
+        btn.append(b_badge)
+        btn.append(b_lbl)
+        body = soup.new_tag("div", attrs={"class": "math-fold-body"})
+        wrap.append(btn)
+        wrap.append(body)
+        h.insert_after(wrap)
+        for sib in siblings:
+            body.append(sib.extract())
+        fold_count += 1
+
+    # 2. Wrap remaining standalone display equations (skip proofs/traces already tucked away)
+    for md_div in list(soup.select(".math-display")):
+        if md_div.find_parent(class_="math-fold-body") is not None:
+            continue
+        if md_div.find_parent("details") is not None:
+            continue
+        wrap = soup.new_tag("div", attrs={"class": "math-fold math-fold-eq"})
+        btn = soup.new_tag("button", attrs={"class": "math-fold-toggle", "type": "button", "aria-expanded": "false"})
+        b_badge = soup.new_tag("span", attrs={"class": "math-fold-badge"})
+        b_badge.string = "ƒ(x)"
+        b_lbl = soup.new_tag("span", attrs={"class": "math-fold-label"})
+        b_lbl.string = "Show formula"
+        btn.append(b_badge)
+        btn.append(b_lbl)
+        body = soup.new_tag("div", attrs={"class": "math-fold-body"})
+        md_div.replace_with(wrap)
+        body.append(md_div)
+        wrap.append(btn)
+        wrap.append(body)
+        fold_count += 1
+
+    return fold_count
+
+
 def render_markdown_document(
     md_text: str,
     source_file: Path,
@@ -1216,6 +1309,9 @@ def render_markdown_document(
         toc.append(TocEntry(level=int(heading.name[1]), id=hid, text=html.escape(text, quote=False)))
 
     _transform_quiz_blocks(soup)
+    math_fold_count = 0
+    if source_file.parent.name == "chapters":
+        math_fold_count = _apply_accessible_reading_layers(soup)
 
     # Inject interactive DSP widget before Guided Exercises or Code Walkthrough if requested
     if widget_html:
@@ -1245,6 +1341,10 @@ def render_markdown_document(
         s2.string = f"Source: {source_file.relative_to(ROOT).as_posix()}"
         meta.append(s1)
         meta.append(s2)
+        if math_fold_count > 0:
+            s3 = soup.new_tag("span", attrs={"class": "reading-mode-hint"})
+            s3.string = "Simple mode: heavy math tucked away — click any formula or switch to Full Math"
+            meta.append(s3)
         h1.insert_after(meta)
 
     plain_headings = html.unescape(" ".join(item.text for item in toc))
@@ -1354,10 +1454,11 @@ def build_home_html(root_rel: str, citation_count: int) -> str:
   <div class="chapter-eyebrow">An Open, Source-Verified Engineering Textbook</div>
   <h1>Speech AI From Scratch</h1>
   <p class="hero-lead">
-    Learn every concept in modern Speech AI—from air pressure waves, Nyquist aliasing, Fourier transforms, and
-    Mel filterbanks to Whisper, Conformer, RNN-T, VITS, HiFi-GAN, and Indian-language voice systems—through
-    first-principles mathematics, raw NumPy &amp; PyTorch implementations, interactive browser audio labs, and
-    verified primary papers.
+    Learn every concept in modern Speech AI—from sound waves and spectrograms to Whisper, Conformer, VITS,
+    HiFi-GAN, voice agents, and Indian-language systems—through plain-English guides, visual diagrams,
+    interactive browser labs, runnable Python, and verified primary papers. <strong>New to the math?</strong>
+    Every chapter starts with a jargon-free overview; keep the top-bar toggle on <strong>Simple</strong> to
+    tuck heavy calculations away, or switch to <strong>Full Math</strong> anytime.
   </p>
   <div class="cta-row">
     <a class="cta-btn primary" href="{root_rel}/chapters/chapter-01.html">Start Reading Chapter 1 &rarr;</a>

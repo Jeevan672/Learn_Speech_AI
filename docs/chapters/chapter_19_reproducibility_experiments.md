@@ -16,6 +16,12 @@ By the end of Chapter 19, you will run reproducible ASR, TTS, and Indic fine-tun
 3. Design **single-variable controlled ablations** comparing baseline vs. candidate (`AblationRun`, `compare_ablation_runs`, `format_ablation_markdown_table`) using statistical intervals ([Bisani & Ney, 2004](https://doi.org/10.1109/ICASSP.2004.1326009)).
 4. Spot and avoid the **5 classic speech research traps** (speaker leakage across train/test splits, mismatched normalizers, cherry-picked clips, multi-change ablations, and unverified checkpoint manifests).
 
+> **In Plain English (No Math Needed):**
+> Have you ever gotten a great result on Monday and been unable to recreate it on Friday? This chapter teaches **kitchen-recipe discipline** for speech experiments:
+> - **Lock the split:** Never let the same speaker appear in both training *and* test sets — otherwise the model memorizes voices instead of learning speech.
+> - **Stamp every run:** Hash your config settings (and record dataset/code/dependency versions) so you always know exactly what produced a score.
+> - **Change one knob at a time:** Run controlled ablations so you can prove what actually helped instead of guessing.
+
 ---
 
 ## 1. Why Speech Experiments Fail to Reproduce

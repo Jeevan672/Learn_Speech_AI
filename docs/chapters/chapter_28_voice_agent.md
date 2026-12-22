@@ -14,6 +14,12 @@ By the end of Chapter 28, you can design resilient end-to-end live voice agent i
 3. Build a bounded **`ConversationMemoryWindow`** keeping pinned system instructions + recent exact turns + summary compaction across long calls.
 4. Assemble a complete **mouth-to-ear latency budget** (`VoiceAgentLatencyBudget`) and execute a deterministic multi-turn orchestration trace (`VoiceAgentOrchestrator`).
 
+> **In Plain English (No Math Needed):**
+> Even the smartest AI feels broken if the audio lags, crackles, or drops words over Wi-Fi. This final chapter builds the **plumbing that keeps live voice calls smooth**:
+> - **WebRTC vs. WebSockets vs. Phone (SIP):** WebRTC rides fast UDP lanes built for live voice calls; WebSockets use reliable TCP lanes (simpler, but hiccups can stall audio).
+> - **Jitter Buffer:** Packets arrive slightly unevenly over the internet — a small smart cushion smooths out timing gaps without adding sluggish delay.
+> - **Bounded Memory & Latency Budget:** Summarize older turns so long calls stay fast, and budget every single millisecond from *your mouth to the agent's ear and back*.
+
 ---
 
 ## 1. Real-Time Audio Transport: WebRTC vs. WebSockets vs. SIP/RTP

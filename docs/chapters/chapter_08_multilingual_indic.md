@@ -15,6 +15,12 @@ By the end of Chapter 8, you will understand how multilingual Indian Speech AI w
 3. How to inspect **Unicode `NFC` vs. `NFD` bytes and Composition Exclusions** (`क़` `U+0958` and Telugu `కై` `U+0C48`), quantify **UTF-8 byte-BPE vs. SentencePiece fertility**, and compute **`CMI`** & dual **native vs. transliterated CER** on `te-en` and `hi-en` code-switching.
 4. Current verified license and loader mechanics for **Google FLEURS (`revision="refs/convert/parquet"`)**, **Mozilla Data Collective (`Common Voice`)**, and **AI4Bharat IndicVoices-R (`CC-BY-4.0`, gated)**.
 
+> **In Plain English (No Math Needed):**
+> A model labeled *"multilingual"* can still fail badly on Hindi, Telugu, or Hinglish/Tenglish conversations if you don't check three everyday traps:
+> - **Check what it actually supports:** Always inspect a model's real supported-language catalog before building on it.
+> - **Invisible Unicode twins:** Two words that look *100% identical* on screen (like decomposed vs. precomposed vowel marks) can look completely different to a computer — **NFC normalization** makes them match cleanly.
+> - **Code-switching:** Real speakers mix English right inside Hindi or Telugu sentences (`"kal meeting cancel ayyindi"`), so measure errors carefully by script and language instead of relying on one blind average.
+
 ---
 
 ## 1. Never Assume Language Support From the Word "Multilingual"

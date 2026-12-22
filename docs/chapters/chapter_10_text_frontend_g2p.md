@@ -15,6 +15,11 @@ By the end of Chapter 10, you will understand—first linguistically and then in
 3. Why Devanagari **Hindi G2P requires context-sensitive schwa deletion** (`कमल` $\to$ *kamal*, `कमरा` $\to$ *kamrā*, [Choudhury et al., 2004](https://aclanthology.org/W04-0103/)) while Dravidian **Telugu preserves word-final vowels, vowel quantity, and geminates** (`పలు` *palu* vs. `పాలు` *pālu*, `అక్క` *akka*).
 4. How script-aware dispatch tokenizes mixed **`te-en` / `hi-en` code-switched sentences** into one unified `PhonemeVocabulary`.
 
+> **In Plain English (No Math Needed):**
+> Text-to-Speech (TTS) systems cannot read raw typed sentences straight out loud. Imagine a robot literally reading `"Dr. Rao paid $25 at 98.5%"` character by character!
+> - **Step 1 — Text Normalization:** Turn shorthand, numbers, and symbols into spoken words (*"Doctor Rao paid twenty-five dollars..."*).
+> - **Step 2 — G2P (Letters → Sounds):** Spelling hides pronunciation. In English, `"cough"` and `"though"` don't rhyme. In Hindi, the trailing `"a"` sound often drops silently (*कमल* → *"kamal"*, not *"kamala"*). In Telugu, short vs. long vowels (*పలు* vs. *పాలు*) change the word's meaning completely — so our front end preserves vowel length carefully.
+
 ---
 
 ## 1. Why Raw Characters Fool Neural Speech Models
