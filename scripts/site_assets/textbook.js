@@ -52,10 +52,34 @@
   function syncDiagramFrames() {
     const isDark = root.getAttribute("data-theme") === "dark";
     document.querySelectorAll("iframe.diagram-frame").forEach((frame) => {
+      const resizeFrame = (doc) => {
+        try {
+          if (!doc || !doc.body || !doc.documentElement) return;
+          const content = doc.querySelector(".container") || doc.body;
+          const cs = doc.defaultView ? doc.defaultView.getComputedStyle(doc.body) : null;
+          const padTop = cs ? parseFloat(cs.paddingTop) || 0 : 24;
+          const padBot = cs ? parseFloat(cs.paddingBottom) || 0 : 24;
+          const contentH = content.getBoundingClientRect().height + padTop + padBot;
+          const targetH = Math.max(460, Math.ceil(contentH) + 8);
+          const curH = parseFloat(frame.style.height) || 0;
+          if (Math.abs(targetH - curH) > 2) {
+            frame.style.height = targetH + "px";
+          }
+        } catch (_) {}
+      };
+      let rafId = 0;
+      const scheduleResize = (doc) => {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          resizeFrame(doc);
+        });
+      };
       const applyToFrame = () => {
         try {
           const doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
           if (!doc || !doc.head || !doc.documentElement) return;
+          doc.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
           let styleEl = doc.getElementById("speechai-frame-sync");
           if (!styleEl) {
             styleEl = doc.createElement("style");
@@ -64,24 +88,43 @@
           }
           const darkCss = isDark
             ? `
+              :root {
+                --color-paper: #1d202b !important;
+                --color-paper-2: #252938 !important;
+                --color-ink: #eef0f5 !important;
+                --color-muted: #d0d5e2 !important;
+                --color-soft: #aeb6ca !important;
+                --color-rule: rgba(245,245,245,0.14) !important;
+                --color-rule-solid: rgba(245,245,245,0.26) !important;
+                --color-accent: #f08a59 !important;
+                --color-accent-tint: rgba(240,138,89,0.12) !important;
+                --color-link: #739fdf !important;
+              }
               html, body { background: #1d202b !important; color: #eef0f5 !important; }
+              h1, h2, h3, .card h3 { color: #eef0f5 !important; }
               .subtitle, .card ul, .footer { color: #d0d5e2 !important; }
               .header-eyebrow, .card-eyebrow { color: #aeb6ca !important; }
               .card { background: #252938 !important; border-color: rgba(245,245,245,0.14) !important; }
-              .card h3 { color: #ffffff !important; }
-              .card-header { border-bottom-color: rgba(245,245,245,0.10) !important; }
+              .card-header { border-bottom-color: rgba(245,245,245,0.12) !important; }
+              .card li::before { color: rgba(245,245,245,0.35) !important; }
               svg rect[fill="#f5f5f5"] { fill: #1d202b !important; }
               svg rect[fill="#ffffff"] { fill: #252938 !important; }
               svg rect[fill="#ececec"] { fill: #252938 !important; }
+              svg rect[fill="rgba(45,49,66,0.02)"] { fill: rgba(255,255,255,0.03) !important; }
               svg rect[stroke="#2d3142"] { stroke: #969fb5 !important; }
+              svg rect[stroke="rgba(45,49,66,0.10)"] { stroke: rgba(245,245,245,0.14) !important; }
+              svg rect[stroke="rgba(45,49,66,0.35)"] { stroke: rgba(245,245,245,0.38) !important; }
+              svg line[stroke="rgba(45,49,66,0.10)"] { stroke: rgba(245,245,245,0.16) !important; }
               svg text[fill="#2d3142"] { fill: #eef0f5 !important; }
               svg text[fill="#4f5d75"] { fill: #d0d5e2 !important; }
               svg text[fill="#5a6580"] { fill: #aeb6ca !important; }
               svg text[fill="#bf4520"] { fill: #f08a59 !important; }
               svg text[fill="#2e5aa8"] { fill: #739fdf !important; }
+              svg path[stroke="#2d3142"], svg line[stroke="#2d3142"], svg rect[stroke="#2d3142"] { stroke: #b8c0d4 !important; }
               svg path[stroke="#bf4520"], svg line[stroke="#bf4520"], svg rect[stroke="#bf4520"] { stroke: #f08a59 !important; }
               svg path[stroke="#2e5aa8"], svg line[stroke="#2e5aa8"], svg rect[stroke="#2e5aa8"] { stroke: #739fdf !important; }
               svg path[stroke="#4f5d75"], svg line[stroke="#4f5d75"] { stroke: #aeb6ca !important; }
+              svg marker polygon[fill="#2d3142"] { fill: #b8c0d4 !important; }
               svg marker polygon[fill="#4f5d75"] { fill: #aeb6ca !important; }
               svg marker polygon[fill="#bf4520"] { fill: #f08a59 !important; }
               svg marker polygon[fill="#2e5aa8"] { fill: #739fdf !important; }
@@ -93,12 +136,12 @@
             svg { min-width: 0 !important; width: 100% !important; height: auto !important; }
             ${darkCss}
           `;
-          requestAnimationFrame(() => {
-            try {
-              const h = Math.max(460, doc.documentElement.scrollHeight);
-              frame.style.height = h + "px";
-            } catch (_) {}
-          });
+          scheduleResize(doc);
+          setTimeout(() => scheduleResize(doc), 150);
+          setTimeout(() => scheduleResize(doc), 450);
+          if (doc.fonts && doc.fonts.ready) {
+            doc.fonts.ready.then(() => scheduleResize(doc)).catch(() => {});
+          }
         } catch (_) {}
       };
       if (!frame.dataset.syncHooked) {
@@ -241,7 +284,7 @@
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         openSearch();
-      } else if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+      } else if (e.key === "/" && (!document.activeElement || !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName))) {
         e.preventDefault();
         openSearch();
       } else if (e.key === "Escape") {
@@ -401,8 +444,9 @@
           }
           ctx.stroke();
           ctx.fillStyle = spec.color;
-          ctx.font = "11px monospace";
-          ctx.fillText(spec.name, 16 + idx * 78, 16);
+          ctx.font = w < 420 ? "10px monospace" : "11px monospace";
+          const stepX = Math.min(78, (w - 32) / fns.length);
+          ctx.fillText(spec.name, 14 + idx * stepX, 16);
         });
       };
       onThemeRedraw(drawWindows);
@@ -627,10 +671,14 @@
         });
         ctx.stroke();
 
+        const labelStep = dx < 42 ? 2 : 1;
         for (let c = 0; c < cols; c++) {
           const x = padL + c * dx;
-          ctx.fillStyle = pal.muted;
-          ctx.fillText(`t${c}:${seq[c]}`, x - 14, h - 8);
+          if (c % labelStep === 0 || c === cols - 1) {
+            ctx.fillStyle = pal.muted;
+            ctx.font = w < 420 ? "9.5px monospace" : "11px monospace";
+            ctx.fillText(`t${c}:${seq[c]}`, Math.min(Math.max(6, x - 14), w - 34), h - 8);
+          }
           for (let r = 0; r < rows; r++) {
             const y = padT + r * dy;
             const active = pathRows[c] === r;
@@ -842,17 +890,22 @@
       const cv = prepCanvas(w7Cvs, 140);
       if (cv) {
         const { ctx, w, h, pal } = cv;
-        const barH = 22;
+        const compact = w < 460;
+        const barH = compact ? 16 : 22;
         scored.slice(0, 3).forEach((r, idx) => {
-          const y = 18 + idx * 34;
-          const bw = Math.min(1.0, r.pCtc / 0.4) * (w - 170);
+          const y = compact ? 22 + idx * 38 : 18 + idx * 34;
+          const bw = Math.min(1.0, r.pCtc / 0.4) * (compact ? w - 92 : Math.max(40, w - 250));
           ctx.fillStyle = pal.muted;
-          ctx.font = "11px monospace";
-          ctx.fillText(`"${r.pref}"`, 16, y + 15);
+          ctx.font = compact ? "10px monospace" : "11px monospace";
+          ctx.fillText(`"${r.pref}"`, 14, y + (compact ? 12 : 15));
           ctx.fillStyle = idx === 0 ? pal.accent : pal.link;
-          ctx.fillRect(72, y, Math.max(4, bw), barH);
+          ctx.fillRect(68, y, Math.max(4, bw), barH);
           ctx.fillStyle = pal.ink;
-          ctx.fillText(`p_ctc=${r.pCtc.toFixed(4)} | log+LM=${r.score.toFixed(2)}`, 80 + Math.max(4, bw), y + 15);
+          if (compact) {
+            ctx.fillText(`p=${r.pCtc.toFixed(4)} | s=${r.score.toFixed(2)}`, 68, y - 4);
+          } else {
+            ctx.fillText(`p_ctc=${r.pCtc.toFixed(4)} | log+LM=${r.score.toFixed(2)}`, 76 + Math.max(4, bw), y + 15);
+          }
         });
       }
     };
@@ -919,26 +972,32 @@
       const cv = prepCanvas(w9Cvs, 145);
       if (cv) {
         const { ctx, w, h, pal } = cv;
+        const compact = w < 460;
+        const isDark = root.getAttribute("data-theme") === "dark";
         const frames = 8;
         const targetT = 4;
-        const boxW = (w - 40) / frames;
-        ctx.font = "11px monospace";
+        const boxW = (w - 36) / frames;
+        ctx.font = compact ? "9.5px monospace" : "11px monospace";
         ctx.fillStyle = pal.ink;
-        ctx.fillText(`Conformer Depthwise Conv1d (kernel k=5) evaluating output at frame t=${targetT}:`, 18, 18);
+        ctx.fillText(
+          compact ? `Depthwise Conv1d (k=5) at frame t=${targetT}:` : `Conformer Depthwise Conv1d (kernel k=5) evaluating output at frame t=${targetT}:`,
+          16,
+          18
+        );
         for (let f = 0; f < frames; f++) {
           const active = convCausal ? f >= 0 && f <= 4 : f >= 2 && f <= 6;
           const future = f > targetT;
           ctx.fillStyle = active ? (future ? pal.accent : pal.link) : pal.rule;
-          ctx.fillRect(20 + f * boxW, 42, boxW - 8, 52);
-          ctx.fillStyle = active ? "#ffffff" : pal.muted;
-          ctx.fillText(`t=${f}`, 28 + f * boxW, 72);
+          ctx.fillRect(18 + f * boxW, 42, Math.max(12, boxW - 6), 52);
+          ctx.fillStyle = active ? (isDark ? "#171a24" : "#ffffff") : pal.muted;
+          ctx.fillText(compact ? `${f}` : `t=${f}`, 22 + f * boxW, 72);
         }
         ctx.fillStyle = convCausal ? pal.link : pal.accent;
         ctx.fillText(
           convCausal
-            ? "Strict zero future leakage: receptive window = [t-4 .. t] (0 lookahead frames)"
-            : "Non-causal future leak! Window = [t-2 .. t+2] waits for frames t=5, t=6.",
-          18,
+            ? compact ? "Causal: [t-4..t] (0 future leak)" : "Strict zero future leakage: receptive window = [t-4 .. t] (0 lookahead frames)"
+            : compact ? "Non-causal: [t-2..t+2] (future leak!)" : "Non-causal future leak! Window = [t-2 .. t+2] waits for frames t=5, t=6.",
+          16,
           122
         );
       }
@@ -1193,10 +1252,17 @@
         drawPoly(eulPts, pal.accent);
         drawPoly(midPts, pal.link);
 
-        ctx.font = "11px monospace";
-        ctx.fillStyle = pal.soft; ctx.fillText("--- Exact x(t)", 40, 16);
-        ctx.fillStyle = pal.accent; ctx.fillText("● 1st-Order Euler", 155, 16);
-        ctx.fillStyle = pal.link; ctx.fillText("● 2nd-Order Midpoint", 295, 16);
+        const compact = w < 460;
+        ctx.font = compact ? "9.5px monospace" : "11px monospace";
+        if (compact) {
+          ctx.fillStyle = pal.soft; ctx.fillText("--- Exact", 14, 15);
+          ctx.fillStyle = pal.accent; ctx.fillText("● Euler", Math.round(w * 0.34), 15);
+          ctx.fillStyle = pal.link; ctx.fillText("● Midpoint", Math.round(w * 0.62), 15);
+        } else {
+          ctx.fillStyle = pal.soft; ctx.fillText("--- Exact x(t)", 40, 16);
+          ctx.fillStyle = pal.accent; ctx.fillText("● 1st-Order Euler", 155, 16);
+          ctx.fillStyle = pal.link; ctx.fillText("● 2nd-Order Midpoint", 295, 16);
+        }
       }
       w14Err.textContent = `Target x(1) = 1.0000 | Euler x_1 = ${xe.toFixed(4)} (err=${Math.abs(xe - 1).toFixed(4)}) | Midpoint x_1 = ${xm.toFixed(4)} (err=${Math.abs(xm - 1).toFixed(5)})`;
     };

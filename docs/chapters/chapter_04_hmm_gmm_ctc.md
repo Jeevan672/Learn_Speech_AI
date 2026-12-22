@@ -284,7 +284,7 @@ uv run python labs/part_02/chapter_04_ctc.py --demo
 6. **Q:** Why did classical GMM–HMM systems combine diagonal-covariance GMMs with MFCCs instead of raw log-Mel filterbanks?  
    **A:** Neighboring Mel bands correlate strongly; Type-II DCT decorrelates dimensions so diagonal-covariance Gaussians fit accurately without estimating full $D \times D$ matrices.
 7. **Q:** Why must you never multiply $\alpha_{t-1, s-2}$ by binary indicator `0` inside a log-space `logsumexp` formula?  
-   **A:** In log-space, `0.0` represents $\ln(1) = 100\%$ probability, whereas forbidden edges require `-\infty` ($\ln 0$)—so branching conditions explicitly prevents corrupt path leakage.
+   **A:** In log-space, `0.0` represents $\ln(1) = 100\%$ probability, whereas forbidden edges require $-\infty$ ($\ln 0$)—so branching conditions explicitly prevents corrupt path leakage.
 8. **Q:** Why is `TinyCTCEncoder`'s output transposed to `[T', B, V]` right before CTC loss?  
    **A:** PyTorch's `CTCLoss` and time-step recurrence sweep chronologically along axis 0 (`T'`), allowing contiguous batch-slice access per timestep.
 9. **Q (Numerical):** Suppose at frame $t = 2$, CTC softmax probability for `'b'` is $p_2(b) = 0.30$ while total forward–backward posterior occupancy on `'b'` states is $\gamma_2(3) = 0.3978$. Compute the exact loss gradient $\partial \mathcal{L}_{\text{CTC}} / \partial z_{2,b}$ and explain its sign!  

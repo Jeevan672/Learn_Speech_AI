@@ -29,7 +29,9 @@ Recall why VALL-E (`Ch. 14`) can stumble on zero-shot pronunciation in cross-lin
    - *Why it works:* Because only discrete `S^3` codes pass through the bottleneck to predict text transcription, gradient descent **actively prunes away speaker identity and microphone reverb** from `h_mid` while maximizing phoneme separability!
 2. **Text $\to S^3$ LM + Optimal-Transport Flow Matching:**
    - First, an LLM maps text tokens $\to S^3$ semantic codes cleanly (zero voice-timbre entanglement!).
-   - Second, a speaker-conditioned **OT-CFM (`Ch. 14`)** Transformer (`x_t = (1 - (1-\sigma_{\min})t) x_0 + t x_1`) transforms `(S^3_tokens, x_prompt_speaker, target_emb)` directly into Mel spectrograms in `~8–16` ODE steps, rendered via HiFi-GAN (`Ch. 12`)!
+   - Second, a speaker-conditioned **OT-CFM (`Ch. 14`)** Transformer transforms `(S³_tokens, x_prompt_speaker, target_emb)` directly into Mel spectrograms in `~8–16` ODE steps along the straight path
+     $$x_t = \bigl(1 - (1 - \sigma_{\min}) t\bigr) x_0 + t x_1$$
+     and renders audio via HiFi-GAN (`Ch. 12`)!
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 198" role="img" aria-labelledby="fig-ch22-dec-title fig-ch22-dec-desc" xmlns="http://www.w3.org/2000/svg">

@@ -272,7 +272,7 @@ CHAPTER_SPECS = [
         "part": 6,
         "slug": "chapter-22",
         "eyebrow": "Part VI · Chapter 22",
-        "title": "Decoupled Frontier TTS: CosyVoice (S^3) & MaskGCT",
+        "title": "Decoupled Frontier TTS: CosyVoice (S³) & MaskGCT",
         "short_title": "22. CosyVoice & MaskGCT",
         "summary": "Supervised semantic speech tokenization inside ASR encoders plus MaskGCT cosine parallel iterative unmasking.",
         "source": ROOT / "docs" / "chapters" / "chapter_22_cosyvoice_maskgct.md",
@@ -350,7 +350,7 @@ CHAPTER_SPECS = [
 DIAGRAM_SPECS = [
     {
         "slug": "00-curriculum-roadmap",
-        "title": "Speech AI Textbook Roadmap (Parts I–VI)",
+        "title": "Speech AI Textbook Roadmap (Parts I–VIII)",
         "source": ROOT / "diagrams" / "00-curriculum-roadmap.html",
         "out": "diagrams-view/00-curriculum-roadmap.html",
         "raw": "diagrams/00-curriculum-roadmap.html",
@@ -427,7 +427,7 @@ DIAGRAM_SPECS = [
     },
     {
         "slug": "10-cosyvoice-maskgct",
-        "title": "Ch. 22: CosyVoice S^3 & MaskGCT TTS",
+        "title": "Ch. 22: CosyVoice S³ & MaskGCT TTS",
         "source": ROOT / "diagrams" / "10-cosyvoice-maskgct.html",
         "out": "diagrams-view/10-cosyvoice-maskgct.html",
         "raw": "diagrams/10-cosyvoice-maskgct.html",
@@ -1300,7 +1300,7 @@ def render_notebook_page(
         '<div class="prose">',
         f"<h1>{html.escape(heading_title)}</h1>",
         f'<div class="chapter-meta"><span>{html.escape(meta_label)}</span>'
-        f'<span>Source: <a href="{root_rel}/index.html">{html.escape(repo_rel)}</a></span></div>',
+        f'<span>Source: {html.escape(repo_rel)}</span></div>',
     ]
     toc: list[TocEntry] = []
 
@@ -1503,7 +1503,7 @@ def build_home_html(root_rel: str, citation_count: int) -> str:
 
 <div class="prose">
   <h2>Part VI — Frontier Speech-LLMs &amp; Full-Duplex Dialogue</h2>
-  <p>Chapters 21–23 extend the book into modern 2023–2026 foundation speech models: Token-and-Duration Transducers (TDT), CosyVoice <code>S^3</code> &amp; MaskGCT parallel TTS, and Kyutai's Moshi &amp; Mimi full-duplex architecture with Indic SentencePiece alignment (<a href="{root_rel}/notebooks/phase-06.html">open Visual Notebook 6</a>).</p>
+  <p>Chapters 21–23 extend the book into modern 2023–2026 foundation speech models: Token-and-Duration Transducers (TDT), CosyVoice S³ &amp; MaskGCT parallel TTS, and Kyutai's Moshi &amp; Mimi full-duplex architecture with Indic SentencePiece alignment (<a href="{root_rel}/notebooks/phase-06.html">open Visual Notebook 6</a>).</p>
 </div>
 
 <div class="toc-cards">
@@ -1515,13 +1515,21 @@ def build_home_html(root_rel: str, citation_count: int) -> str:
   <a class="toc-card" href="{root_rel}/chapters/chapter-22.html">
     <div class="toc-card-num">Part VI · Chapter 22</div>
     <h3>CosyVoice &amp; MaskGCT TTS</h3>
-    <p>Supervised ASR-bottleneck S^3 semantic tokens + OT-CFM and parallel cosine-scheduled iterative codec unmasking.</p>
+    <p>Supervised ASR-bottleneck S³ semantic tokens + OT-CFM and parallel cosine-scheduled iterative codec unmasking.</p>
   </a>
   <a class="toc-card" href="{root_rel}/chapters/chapter-23.html">
     <div class="toc-card-num">Part VI · Chapter 23 · Indic Track</div>
     <h3>Moshi, Mimi &amp; Full-Duplex</h3>
     <p>12.5 Hz Split-RVQ (1.1 kbps), dual-stream Temporal/Depth Transformers, Inner Monologue, and Telugu/Hindi subword pacing.</p>
   </a>
+</div>
+
+<div class="prose">
+  <h2>Part VII — Speech Understanding, Audio-LLMs &amp; S2ST</h2>
+  <p>Chapters 24–26 broaden the textbook beyond ASR and TTS into AudioSet tagging, CLAP contrastive retrieval, Joint SLU, modality projectors for Audio-LLMs, direct speech-to-speech translation (S2ST), and training-free voice conversion (kNN-VC).</p>
+</div>
+
+<div class="toc-cards">
   <a class="toc-card" href="{root_rel}/chapters/chapter-24.html">
     <div class="toc-card-num">Part VII · Chapter 24</div>
     <h3>Speech Understanding &amp; CLAP</h3>
@@ -1537,6 +1545,14 @@ def build_home_html(root_rel: str, citation_count: int) -> str:
     <h3>S2ST &amp; Voice Conversion</h3>
     <p>Cascaded vs. direct discrete-unit translation (Seamless), training-free kNN-VC, and pitch/prosody preservation metrics.</p>
   </a>
+</div>
+
+<div class="prose">
+  <h2>Part VIII — Real-Time Voice Agents &amp; Live Orchestration</h2>
+  <p>Chapters 27–28 cover conversational Voice AI engineering: causal Voice Activity Projection (VAP), backchannel vs. barge-in state machines with epoch cancellation, WebRTC/Opus transport, RFC 3550 jitter buffers, and mouth-to-ear latency budgeting.</p>
+</div>
+
+<div class="toc-cards">
   <a class="toc-card" href="{root_rel}/chapters/chapter-27.html">
     <div class="toc-card-num">Part VIII · Chapter 27</div>
     <h3>Turn-Taking &amp; Barge-In</h3>
@@ -1555,7 +1571,7 @@ def build_home_html(root_rel: str, citation_count: int) -> str:
 </div>
 
 <div class="diagram-frame-wrap">
-  <iframe class="diagram-frame" title="Speech AI Textbook Architecture and Six-Part Map" src="{root_rel}/diagrams/00-curriculum-roadmap.html"></iframe>
+  <iframe class="diagram-frame" title="Speech AI Textbook Architecture and Eight-Part Map" src="{root_rel}/diagrams/00-curriculum-roadmap.html"></iframe>
 </div>
 """
 
@@ -1630,7 +1646,7 @@ def build_site(out_dir: Path, execute_notebooks: bool = True) -> None:
             "title": "Cover & Preface — Speech AI From Scratch",
             "url": "index.html",
             "headings": "Part I Textbook Map Overview",
-            "summary": "Six-part from-scratch Speech AI textbook overview and roadmap.",
+            "summary": "Eight-part from-scratch Speech AI textbook overview and roadmap (Chapters 1–28).",
         }
     )
 
@@ -1653,7 +1669,7 @@ def build_site(out_dir: Path, execute_notebooks: bool = True) -> None:
         next_item = (
             {"title": CHAPTER_SPECS[idx + 1]["short_title"], "url": CHAPTER_SPECS[idx + 1]["out"]}
             if idx + 1 < len(CHAPTER_SPECS)
-            else {"title": "Part V · Indic Speech Guide", "url": "part-05-indic.html"}
+            else {"title": "Chapter Map & Progress", "url": "progress.html"}
         )
         write_page(
             rel_out,
@@ -1770,7 +1786,7 @@ def build_site(out_dir: Path, execute_notebooks: bool = True) -> None:
             "Part VI (Chapters 21–23) Interactive Outputs",
             "Interactive Lab Notebook · Part VI",
             CHAPTER_SPECS[22],
-            DIAGRAM_SPECS[0],
+            CHAPTER_SPECS[23],
         ),
     ]
     for slug, nb_path, out_html, page_title, h1_title, meta_label, eyebrow, prev_spec, next_spec in nb_specs:

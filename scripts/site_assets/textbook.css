@@ -208,11 +208,13 @@ body {
 .main {
   min-width: 0;
   max-width: 100%;
+  overflow-x: clip;
   padding: 2.5rem clamp(1.25rem, 4vw, 3.75rem) 4rem;
 }
 
 .chapter-article {
   width: 100%;
+  min-width: 0;
   max-width: 72ch;
   margin: 0 auto;
 }
@@ -234,12 +236,18 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 0.55rem 1.1rem;
+  max-width: 100%;
   font-family: var(--font-mono);
   font-size: 0.76rem;
   color: var(--soft);
   padding-bottom: 1.25rem;
   margin-bottom: 2rem;
   border-bottom: 1px solid var(--rule);
+}
+.chapter-meta span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* Prose typography (Book feel) */
@@ -305,8 +313,12 @@ body {
 
 /* Tables */
 .table-wrap {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   margin: 1.5rem 0;
 }
@@ -327,7 +339,8 @@ body {
 }
 .prose th code, .prose td code {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .prose th {
   font-family: var(--font-mono);
@@ -336,6 +349,10 @@ body {
   text-transform: uppercase;
   color: var(--muted);
   border-bottom: 1px solid var(--rule-strong);
+}
+.prose th .katex, .prose th code {
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 /* Code blocks & inline code */
@@ -527,6 +544,7 @@ body {
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   text-align: center;
 }
@@ -616,6 +634,7 @@ body {
 }
 .dsp-btn:hover { border-color: var(--accent); color: var(--accent); }
 .dsp-btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+[data-theme="dark"] .dsp-btn.primary { color: #171a24; font-weight: 600; }
 .dsp-status {
   margin-top: 0.75rem;
   font-family: var(--font-mono);
@@ -769,6 +788,7 @@ body {
   font-weight: 600;
 }
 .cta-btn.primary { background: var(--accent); color: #ffffff; }
+[data-theme="dark"] .cta-btn.primary { color: #171a24; }
 .cta-btn.secondary { background: var(--bg-card); color: var(--ink); border: 1px solid var(--rule-strong); }
 
 .toc-cards {
@@ -1030,7 +1050,7 @@ body {
 }
 @media (max-width: 600px) {
   .prose ul, .prose ol { margin-left: 1.1rem; }
-  .prose .katex { font-size: 1.02em; }
+  .prose .katex { font-size: 0.94em; }
   .dsp-lab-card { padding: 0.95rem 0.9rem; }
   .dsp-readout { padding: 0.55rem 0.65rem; }
   .chapter-pager { grid-template-columns: 1fr; }

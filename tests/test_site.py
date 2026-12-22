@@ -140,7 +140,7 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     row_5 = next(tr for tr in ch10_soup.select("table tr") if "$5" in tr.get_text())
     assert len(row_5.find_all("td")) == 3
 
-    for n in range(4, 24):
+    for n in range(4, 29):
         ch_p_txt = (out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8")
         assert 'class="editorial-fig"' in ch_p_txt
         assert "ZZZ" not in ch_p_txt
@@ -150,7 +150,8 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
         ch_p_soup = BeautifulSoup(ch_p_txt, "html.parser")
         assert len(ch_p_soup.select(".quiz-item")) == 10, f"Chapter {n} expected 10 quiz items"
         assert len(ch_p_soup.select("table")) >= 1, f"Chapter {n} expected at least 1 table"
-        assert len(ch_p_soup.select("details.quiz-answer")) >= 11, f"Chapter {n} expected quiz + derivation details"
+        min_details = 11 if n < 24 else 10
+        assert len(ch_p_soup.select("details.quiz-answer")) >= min_details, f"Chapter {n} expected quiz + derivation details"
         for tr in ch_p_soup.select("table tr"):
             ths = tr.find_all("th")
             if ths:
@@ -168,6 +169,9 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
         non_math = re.sub(r"\\\(.*?\\\)|\\\[.*?\\\]", "", prose_clone.get_text(), flags=re.DOTALL)
         unrendered = re.findall(r"[^\s]*(?:\$[^0-9\s]|\\(?:nabla|sigma|theta|mathcal|frac|lVert|rVert|text\{))[^\s]*", non_math)
         assert not unrendered, f"Unrendered LaTeX outside math delimiters in Ch {n}: {unrendered[:5]}"
+        for code_el in ch_p_soup.select("code"):
+            ct = code_el.get_text()
+            assert not re.search(r"\\(?:sigma|theta|frac|mathcal|infty)\b", ct), f"Raw LaTeX inside <code> in Ch {n}: {ct}"
     assert "Upcoming Parts" not in ch1
     p5_html = (out_dir / "part-05-indic.html").read_text(encoding="utf-8")
     assert 'class="editorial-fig"' in p5_html
@@ -197,12 +201,27 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert ".shell, .shell.no-toc { grid-template-columns: minmax(0, 1fr); }" in css
     assert ".table-wrap" in css
     assert ".ef-accent-fill" in css
+    assert ".prose th .katex, .prose th code" in css
+    assert "text-transform: none;" in css
     assert "<style>" not in ch1
 
     js = (out_dir / "assets" / "textbook.js").read_text(encoding="utf-8")
     assert "themeRedraws" in js
     assert "escHtml" in js
     assert "syncDiagramFrames" in js
+    assert "--color-ink: #eef0f5 !important;" in js
+    assert "scheduleResize" in js
+
+    idx_html = (out_dir / "index.html").read_text(encoding="utf-8")
+    assert "Part VII — Speech Understanding" in idx_html
+    assert "Part VIII — Real-Time Voice Agents" in idx_html
+    assert "Six-Part Map" not in idx_html
+    roadmap_html = (out_dir / "diagrams" / "00-curriculum-roadmap.html").read_text(encoding="utf-8")
+    assert "EN · HI · TA · TE" not in roadmap_html
+    assert "EN·HI·TA·TE" not in roadmap_html
+    assert "Ch. 27–28" in roadmap_html
+    ch28_txt = (out_dir / "chapters" / "chapter-28.html").read_text(encoding="utf-8")
+    assert "../progress.html" in ch28_txt
 
     search_txt = (out_dir / "search-index.json").read_text(encoding="utf-8")
     assert "<blank>" in search_txt
