@@ -211,6 +211,14 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert "syncDiagramFrames" in js
     assert "--color-ink: #eef0f5 !important;" in js
     assert "scheduleResize" in js
+    assert "ensureActiveNavVisible" in js
+    assert "sidebar-backdrop" in ch1
+    assert "speech-ai-theme" in ch1
+    tdt_standalone = (out_dir / "diagrams" / "09-tdt.html").read_text(encoding="utf-8")
+    assert "speechai-standalone-dark" in tdt_standalone
+    tdt_code_page = (out_dir / "code" / "src__speech_ai__phase6_frontier__tdt.html").read_text(encoding="utf-8")
+    assert "Back to 21. TDT Transducers" in tdt_code_page
+    assert 'nav-link active" href="../chapters/chapter-21.html"' in tdt_code_page
 
     idx_html = (out_dir / "index.html").read_text(encoding="utf-8")
     assert "Part VII — Speech Understanding" in idx_html

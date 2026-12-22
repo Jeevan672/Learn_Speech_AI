@@ -610,7 +610,7 @@ CH5_WIDGET_HTML = r"""
     <button class="dsp-btn" type="button" id="w5-mask-btn" data-mask="on">Causal Mask: ON</button>
     <button class="dsp-btn" type="button" id="w5-scale-btn" data-scale="scaled">Scale: 1/&radic;d_k (0.5)</button>
   </div>
-  <div class="dsp-grid">
+  <div class="dsp-stack">
     <div id="w5-attn-matrix" class="dsp-readout dsp-matrix"></div>
     <div id="w5-context-readout" class="dsp-readout">Hover any attention weight cell to inspect exact dot products and weighted outputs.</div>
   </div>
@@ -770,6 +770,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ title }} · Speech AI From Scratch</title>
+  <script>(function(){try{var t=localStorage.getItem("speech-ai-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="{{ fonts_css }}" rel="stylesheet">
@@ -779,7 +780,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <body data-root="{{ root_rel }}">
   <header class="topbar">
     <div class="topbar-left">
-      <button id="menu-toggle" class="menu-btn" type="button">Menu</button>
+      <button id="menu-toggle" class="menu-btn" type="button" aria-expanded="false" aria-controls="sidebar-nav">Menu</button>
       <a class="brand" href="{{ root_rel }}/index.html">
         <span class="brand-title">Speech AI From Scratch</span>
         <span class="brand-tag">Open Textbook</span>
@@ -892,6 +893,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
         </ul>
       </div>
     </nav>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
     <main class="main">
       <article class="chapter-article{% if wide %} wide-article{% endif %}">
@@ -1576,6 +1578,137 @@ def build_home_html(root_rel: str, citation_count: int) -> str:
 """
 
 
+_STANDALONE_DIAGRAM_HEAD = """
+  <script>(function(){try{var t=localStorage.getItem("speech-ai-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);window.addEventListener("storage",function(e){if(e.key==="speech-ai-theme"&&(e.newValue==="dark"||e.newValue==="light"))document.documentElement.setAttribute("data-theme",e.newValue);});}catch(_){}})();</script>
+  <style id="speechai-standalone-dark">
+    .diagram-container { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+    @media (max-width: 680px) {
+      body { padding: 1.5rem 1.1rem; }
+      svg { min-width: 720px !important; width: 720px !important; height: auto !important; }
+    }
+    html[data-theme="dark"] {
+      --color-paper: #1d202b;
+      --color-paper-2: #252938;
+      --color-ink: #eef0f5;
+      --color-muted: #d0d5e2;
+      --color-soft: #aeb6ca;
+      --color-rule: rgba(245,245,245,0.14);
+      --color-rule-solid: rgba(245,245,245,0.26);
+      --color-accent: #f08a59;
+      --color-accent-tint: rgba(240,138,89,0.12);
+      --color-link: #739fdf;
+    }
+    html[data-theme="dark"] body { background: #1d202b; color: #eef0f5; }
+    html[data-theme="dark"] h1,
+    html[data-theme="dark"] h2,
+    html[data-theme="dark"] h3,
+    html[data-theme="dark"] .card h3 { color: #eef0f5; }
+    html[data-theme="dark"] .subtitle,
+    html[data-theme="dark"] .card ul,
+    html[data-theme="dark"] .footer { color: #d0d5e2; }
+    html[data-theme="dark"] .header-eyebrow,
+    html[data-theme="dark"] .card-eyebrow { color: #aeb6ca; }
+    html[data-theme="dark"] .card { background: #252938; border-color: rgba(245,245,245,0.14); }
+    html[data-theme="dark"] .card-header { border-bottom-color: rgba(245,245,245,0.12); }
+    html[data-theme="dark"] .card li::before { color: rgba(245,245,245,0.35); }
+    html[data-theme="dark"] svg rect[fill="#f5f5f5"] { fill: #1d202b !important; }
+    html[data-theme="dark"] svg rect[fill="#ffffff"] { fill: #252938 !important; }
+    html[data-theme="dark"] svg rect[fill="#ececec"] { fill: #252938 !important; }
+    html[data-theme="dark"] svg rect[fill="rgba(45,49,66,0.02)"] { fill: rgba(255,255,255,0.03) !important; }
+    html[data-theme="dark"] svg rect[fill="rgba(45,49,66,0.04)"] { fill: rgba(255,255,255,0.05) !important; }
+    html[data-theme="dark"] svg rect[stroke="#2d3142"] { stroke: #969fb5 !important; }
+    html[data-theme="dark"] svg rect[stroke="rgba(45,49,66,0.10)"] { stroke: rgba(245,245,245,0.14) !important; }
+    html[data-theme="dark"] svg rect[stroke="rgba(45,49,66,0.35)"] { stroke: rgba(245,245,245,0.38) !important; }
+    html[data-theme="dark"] svg rect[stroke="rgba(79,93,117,0.4)"],
+    html[data-theme="dark"] svg rect[stroke="rgba(79,93,117,0.45)"] { stroke: rgba(208,213,226,0.42) !important; }
+    html[data-theme="dark"] svg line[stroke="rgba(45,49,66,0.10)"] { stroke: rgba(245,245,245,0.16) !important; }
+    html[data-theme="dark"] svg text[fill="#2d3142"] { fill: #eef0f5 !important; }
+    html[data-theme="dark"] svg text[fill="#4f5d75"] { fill: #d0d5e2 !important; }
+    html[data-theme="dark"] svg text[fill="#5a6580"] { fill: #aeb6ca !important; }
+    html[data-theme="dark"] svg text[fill="#bf4520"] { fill: #f08a59 !important; }
+    html[data-theme="dark"] svg text[fill="#2e5aa8"] { fill: #739fdf !important; }
+    html[data-theme="dark"] svg path[stroke="#2d3142"],
+    html[data-theme="dark"] svg line[stroke="#2d3142"],
+    html[data-theme="dark"] svg rect[stroke="#2d3142"] { stroke: #b8c0d4 !important; }
+    html[data-theme="dark"] svg path[stroke="#bf4520"],
+    html[data-theme="dark"] svg line[stroke="#bf4520"],
+    html[data-theme="dark"] svg rect[stroke="#bf4520"] { stroke: #f08a59 !important; }
+    html[data-theme="dark"] svg path[stroke="#2e5aa8"],
+    html[data-theme="dark"] svg line[stroke="#2e5aa8"],
+    html[data-theme="dark"] svg rect[stroke="#2e5aa8"] { stroke: #739fdf !important; }
+    html[data-theme="dark"] svg path[stroke="#4f5d75"],
+    html[data-theme="dark"] svg line[stroke="#4f5d75"] { stroke: #aeb6ca !important; }
+    html[data-theme="dark"] svg marker polygon[fill="#2d3142"] { fill: #b8c0d4 !important; }
+    html[data-theme="dark"] svg marker polygon[fill="#4f5d75"] { fill: #aeb6ca !important; }
+    html[data-theme="dark"] svg marker polygon[fill="#bf4520"] { fill: #f08a59 !important; }
+    html[data-theme="dark"] svg marker polygon[fill="#2e5aa8"] { fill: #739fdf !important; }
+  </style>
+"""
+
+
+def _write_diagram_copy(src: Path, dst: Path) -> None:
+    raw = src.read_text(encoding="utf-8")
+    if "</head>" in raw:
+        raw = raw.replace("</head>", f"{_STANDALONE_DIAGRAM_HEAD}\n</head>", 1)
+    dst.write_text(raw, encoding="utf-8")
+
+
+_MODULE_TO_CHAPTER_SLUG = {
+    "waveforms": "chapter-01",
+    "spectral": "chapter-02",
+    "pipeline": "chapter-03",
+    "ctc": "chapter-04",
+    "whisper_runner": "chapter-05",
+    "ssl_features": "chapter-06",
+    "finetune": "chapter-07",
+    "multilingual": "chapter-08",
+    "streaming": "chapter-09",
+    "text_frontend": "chapter-10",
+    "acoustic": "chapter-11",
+    "vocoder": "chapter-12",
+    "vits_pipeline": "chapter-13",
+    "modern_tts": "chapter-14",
+    "multispeaker": "chapter-15",
+    "diarization": "chapter-16",
+    "benchmark": "chapter-17",
+    "serving": "chapter-18",
+    "repro": "chapter-19",
+    "capstone": "chapter-20",
+    "tdt": "chapter-21",
+    "semantic_tts": "chapter-22",
+    "full_duplex": "chapter-23",
+    "audio_understanding": "chapter-24",
+    "speech_llm": "chapter-25",
+    "s2st_vc": "chapter-26",
+    "turn_taking": "chapter-27",
+    "voice_agent": "chapter-28",
+}
+
+
+def _code_back_info(cf: Path) -> tuple[str, str, str]:
+    rel = cf.relative_to(ROOT).as_posix()
+    ch_by_slug = {c["slug"]: c for c in CHAPTER_SPECS}
+    m = re.search(r"chapter_(\d+)", rel)
+    if m:
+        slug = f"chapter-{int(m.group(1)):02d}"
+        if slug in ch_by_slug:
+            return ch_by_slug[slug]["short_title"], ch_by_slug[slug]["out"], slug
+    if cf.stem in _MODULE_TO_CHAPTER_SLUG:
+        slug = _MODULE_TO_CHAPTER_SLUG[cf.stem]
+        return ch_by_slug[slug]["short_title"], ch_by_slug[slug]["out"], slug
+    if "phase5_indic" in rel or "part_05_indic" in rel:
+        return "Part V · Indic Speech Guide", "part-05-indic.html", "part-05-indic"
+    if rel.startswith("recipes/"):
+        return "Real-Speech Recipes", "recipes.html", "recipes"
+    if "phase6_frontier" in rel:
+        return ch_by_slug["chapter-21"]["short_title"], ch_by_slug["chapter-21"]["out"], "chapter-21"
+    if "phase7_understanding" in rel:
+        return ch_by_slug["chapter-24"]["short_title"], ch_by_slug["chapter-24"]["out"], "chapter-24"
+    if "phase8_agents" in rel:
+        return ch_by_slug["chapter-27"]["short_title"], ch_by_slug["chapter-27"]["out"], "chapter-27"
+    return "Chapter 1 · Sampling & Waveforms", "chapters/chapter-01.html", "chapter-01"
+
+
 def build_site(out_dir: Path, execute_notebooks: bool = True) -> None:
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -1590,7 +1723,7 @@ def build_site(out_dir: Path, execute_notebooks: bool = True) -> None:
     shutil.copy2(ASSETS_DIR / "textbook.js", out_dir / "assets" / "textbook.js")
     shutil.copy2(ROOT / "docs" / "citations.json", out_dir / "citations.json")
     for dg in DIAGRAM_SPECS:
-        shutil.copy2(dg["source"], out_dir / dg["raw"])
+        _write_diagram_copy(dg["source"], out_dir / dg["raw"])
 
     citations_data = json.loads((ROOT / "docs" / "citations.json").read_text(encoding="utf-8"))
     citation_count = len(citations_data.get("citations", []))
@@ -1855,10 +1988,13 @@ def build_site(out_dir: Path, execute_notebooks: bool = True) -> None:
         slug = _code_slug(cf)
         rel_out = f"code/{slug}.html"
         rel_repo = cf.relative_to(ROOT).as_posix()
+        back_label, back_url, active_slug = _code_back_info(cf)
         highlighted = highlight(cf.read_text(encoding="utf-8"), py_lexer, formatter)
         code_html = (
             '<div class="prose">'
             f"<h1>{html.escape(rel_repo)}</h1>"
+            f'<p class="code-back-nav"><a href="../{back_url}">&larr; Back to {html.escape(back_label)}</a>'
+            ' &middot; <a href="../index.html">Cover</a></p>'
             '<div class="code-block-wrap">'
             '<button class="copy-btn" type="button">Copy</button>'
             f"{highlighted}</div></div>"
@@ -1866,7 +2002,7 @@ def build_site(out_dir: Path, execute_notebooks: bool = True) -> None:
         write_page(
             rel_out,
             title=rel_repo,
-            active_page="",
+            active_page=active_slug,
             eyebrow="Source Module",
             body_html=code_html,
             wide=True,

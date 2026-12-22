@@ -111,9 +111,11 @@
               svg rect[fill="#ffffff"] { fill: #252938 !important; }
               svg rect[fill="#ececec"] { fill: #252938 !important; }
               svg rect[fill="rgba(45,49,66,0.02)"] { fill: rgba(255,255,255,0.03) !important; }
+              svg rect[fill="rgba(45,49,66,0.04)"] { fill: rgba(255,255,255,0.05) !important; }
               svg rect[stroke="#2d3142"] { stroke: #969fb5 !important; }
               svg rect[stroke="rgba(45,49,66,0.10)"] { stroke: rgba(245,245,245,0.14) !important; }
               svg rect[stroke="rgba(45,49,66,0.35)"] { stroke: rgba(245,245,245,0.38) !important; }
+              svg rect[stroke="rgba(79,93,117,0.4)"], svg rect[stroke="rgba(79,93,117,0.45)"] { stroke: rgba(208,213,226,0.42) !important; }
               svg line[stroke="rgba(45,49,66,0.10)"] { stroke: rgba(245,245,245,0.16) !important; }
               svg text[fill="#2d3142"] { fill: #eef0f5 !important; }
               svg text[fill="#4f5d75"] { fill: #d0d5e2 !important; }
@@ -132,8 +134,11 @@
             : "";
           styleEl.textContent = `
             body { padding: 1.5rem 1.25rem !important; min-height: 0 !important; }
-            .diagram-container { overflow-x: auto !important; }
+            .diagram-container { overflow-x: auto !important; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
             svg { min-width: 0 !important; width: 100% !important; height: auto !important; }
+            @media (max-width: 680px) {
+              svg { min-width: 720px !important; width: 720px !important; height: auto !important; }
+            }
             ${darkCss}
           `;
           scheduleResize(doc);
@@ -166,12 +171,73 @@
   }
   onThemeRedraw(syncDiagramFrames);
 
-  // 2. Mobile drawer
+  // 2. Sidebar active-tab persistence + mobile drawer backdrop dismissal
   const menuBtn = document.getElementById("menu-toggle");
   const sidebar = document.getElementById("sidebar-nav");
-  if (menuBtn && sidebar) {
-    menuBtn.addEventListener("click", () => sidebar.classList.toggle("open"));
+  const backdrop = document.getElementById("sidebar-backdrop");
+  const SIDEBAR_SCROLL_KEY = "speech-ai-sidebar-scroll";
+
+  function ensureActiveNavVisible() {
+    if (!sidebar) return;
+    const activeLink = sidebar.querySelector(".nav-link.active");
+    if (!activeLink) return;
+    const sbRect = sidebar.getBoundingClientRect();
+    const elRect = activeLink.getBoundingClientRect();
+    if (elRect.top < sbRect.top + 12 || elRect.bottom > sbRect.bottom - 12) {
+      const top = activeLink.offsetTop - Math.max(40, sidebar.clientHeight * 0.35);
+      sidebar.scrollTop = Math.max(0, top);
+    }
   }
+
+  if (sidebar) {
+    try {
+      const savedScroll = parseInt(sessionStorage.getItem(SIDEBAR_SCROLL_KEY) || "", 10);
+      if (Number.isFinite(savedScroll) && savedScroll >= 0) {
+        sidebar.scrollTop = savedScroll;
+      }
+    } catch (_) {}
+    ensureActiveNavVisible();
+    requestAnimationFrame(ensureActiveNavVisible);
+    const saveSidebarScroll = () => {
+      try { sessionStorage.setItem(SIDEBAR_SCROLL_KEY, String(sidebar.scrollTop)); } catch (_) {}
+    };
+    sidebar.addEventListener("scroll", saveSidebarScroll, { passive: true });
+    sidebar.querySelectorAll(".nav-link").forEach((lnk) => {
+      lnk.addEventListener("click", () => {
+        saveSidebarScroll();
+        setDrawer(false);
+      });
+    });
+  }
+
+  function setDrawer(open) {
+    if (!sidebar) return;
+    const isOpen = !!open;
+    sidebar.classList.toggle("open", isOpen);
+    if (backdrop) {
+      backdrop.classList.toggle("open", isOpen);
+      backdrop.setAttribute("aria-hidden", isOpen ? "false" : "true");
+    }
+    if (menuBtn) {
+      menuBtn.classList.toggle("active", isOpen);
+      menuBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    }
+    if (isOpen) {
+      requestAnimationFrame(ensureActiveNavVisible);
+    }
+  }
+
+  if (menuBtn && sidebar) {
+    menuBtn.addEventListener("click", () => setDrawer(!sidebar.classList.contains("open")));
+  }
+  if (backdrop) {
+    backdrop.addEventListener("click", () => setDrawer(false));
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sidebar && sidebar.classList.contains("open")) {
+      setDrawer(false);
+    }
+  });
 
   // 3. Copy buttons for code blocks
   document.querySelectorAll(".code-block-wrap").forEach((wrap) => {
@@ -690,10 +756,16 @@
         }
       }
     };
-    w4Input.addEventListener("input", renderCh4);
+    w4Input.addEventListener("input", () => {
+      document.querySelectorAll("[data-w4-preset]").forEach((b) => {
+        b.classList.toggle("primary", b.getAttribute("data-w4-preset") === w4Input.value.trim());
+      });
+      renderCh4();
+    });
     document.querySelectorAll("[data-w4-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         w4Input.value = btn.getAttribute("data-w4-preset");
+        document.querySelectorAll("[data-w4-preset]").forEach((b) => b.classList.toggle("primary", b === btn));
         renderCh4();
       });
     });
@@ -1050,15 +1122,29 @@
       const cv = prepCanvas(w11Cvs, 145);
       if (cv) {
         const { ctx, w, h, pal } = cv;
-        const colors = [pal.soft, pal.accent, pal.link, pal.muted];
+        const isDark = root.getAttribute("data-theme") === "dark";
+        const barSpecs = isDark
+          ? [
+              { bg: "#3d455c", fg: "#eef0f5" },
+              { bg: pal.accent, fg: "#171a24" },
+              { bg: pal.link, fg: "#171a24" },
+              { bg: "#2c5b52", fg: "#eef0f5" },
+            ]
+          : [
+              { bg: pal.soft, fg: "#ffffff" },
+              { bg: pal.accent, fg: "#ffffff" },
+              { bg: pal.link, fg: "#ffffff" },
+              { bg: pal.muted, fg: "#ffffff" },
+            ];
         const unitW = (w - 32) / Math.max(totalT, 1);
         let x = 16;
         scaled.forEach((cnt, idx) => {
           const bw = cnt * unitW;
-          ctx.fillStyle = colors[idx];
+          const spec = barSpecs[idx];
+          ctx.fillStyle = spec.bg;
           ctx.fillRect(x + 1, 32, Math.max(4, bw - 2), 62);
-          ctx.fillStyle = "#ffffff";
-          ctx.font = "10px monospace";
+          ctx.fillStyle = spec.fg;
+          ctx.font = "600 10px monospace";
           if (bw >= 44) {
             ctx.fillText(`${phNames[idx]}(${cnt})`, x + 5, 67);
           } else if (bw >= 18) {
@@ -1084,17 +1170,32 @@
       const ratio = mseLogShort / Math.max(mseLogVowel, 1e-6);
       w11Mse.textContent = `+2 frame error -> Linear MSE = 4.0 vs 4.0 (equal!) | log(d+1) MSE: consonant d=${dShort} -> ${mseLogShort.toFixed(4)} vs vowel d=${dVowel} -> ${mseLogVowel.toFixed(4)} (${ratio.toFixed(1)}× emphasis ratio)`;
     };
-    document.getElementById("w11-preset-palu").addEventListener("click", () => {
-      [2, 2, 2].forEach((v, i) => { dSliders[i].value = v; });
-      w11Dc.value = "1.00";
+    const presetPaluBtn = document.getElementById("w11-preset-palu");
+    const presetPaaluBtn = document.getElementById("w11-preset-paalu");
+    const syncW11PresetBtns = (activeBtn) => {
+      if (presetPaluBtn) presetPaluBtn.classList.toggle("primary", activeBtn === presetPaluBtn);
+      if (presetPaaluBtn) presetPaaluBtn.classList.toggle("primary", activeBtn === presetPaaluBtn);
+    };
+    if (presetPaluBtn) {
+      presetPaluBtn.addEventListener("click", () => {
+        [2, 2, 2].forEach((v, i) => { dSliders[i].value = v; });
+        w11Dc.value = "1.00";
+        syncW11PresetBtns(presetPaluBtn);
+        renderCh11();
+      });
+    }
+    if (presetPaaluBtn) {
+      presetPaaluBtn.addEventListener("click", () => {
+        [2, 5, 2].forEach((v, i) => { dSliders[i].value = v; });
+        w11Dc.value = "1.00";
+        syncW11PresetBtns(presetPaaluBtn);
+        renderCh11();
+      });
+    }
+    [w11Dc, ...dSliders].forEach((el) => el.addEventListener("input", () => {
+      syncW11PresetBtns(null);
       renderCh11();
-    });
-    document.getElementById("w11-preset-paalu").addEventListener("click", () => {
-      [2, 5, 2].forEach((v, i) => { dSliders[i].value = v; });
-      w11Dc.value = "1.00";
-      renderCh11();
-    });
-    [w11Dc, ...dSliders].forEach((el) => el.addEventListener("input", renderCh11));
+    }));
     onThemeRedraw(renderCh11);
   }
 
@@ -1208,15 +1309,19 @@
       const cv = prepCanvas(w14Cvs, 210);
       if (cv) {
         const { ctx, w, h, pal } = cv;
-        const padL = 36, padR = 20, padT = 24, padB = 26;
+        const padL = 36, padR = 20, padT = 28, padB = 26;
+        const maxY = Math.max(1.2, ...eulPts.map((p) => p.x), ...midPts.map((p) => p.x)) * 1.12;
         const tx = (t) => padL + t * (w - padL - padR);
-        const ty = (x) => h - padB - (x / 1.15) * (h - padT - padB);
+        const ty = (x) => h - padB - (x / maxY) * (h - padT - padB);
 
         ctx.strokeStyle = pal.ruleStrong;
         ctx.beginPath();
         ctx.moveTo(padL, ty(1.0));
         ctx.lineTo(w - padR, ty(1.0));
         ctx.stroke();
+        ctx.fillStyle = pal.soft;
+        ctx.font = "10px monospace";
+        ctx.fillText("1.0", 12, ty(1.0) + 3);
 
         // Exact curve
         ctx.strokeStyle = pal.soft;
