@@ -62,7 +62,7 @@ This page separates **two different things** so they are never confused:
 
 ## Part V — Multilingual & Indian-Language Systems (`en` / `hi` / `te`)
 
-- **Guide & Notebook:** [Part V Indic Guide](part_05_indic_guide.md) · `phase5_indic/` · `labs/part_05_indic/indic_track_demo.py` · [Notebook 5](../notebooks/05_indic_multilingual_track.ipynb) · `tests/test_phase5_indic.py` (`Legacy Edition`)
+- **Guide & Notebook:** [Part V Indic Guide](part_05_indic_guide.md) (**3-Level Edition**, verified `2026-12-23` · not a numbered chapter) · `phase5_indic/` · `labs/part_05_indic/indic_track_demo.py` · [Notebook 5](../notebooks/05_indic_multilingual_track.ipynb) · `tests/test_phase5_indic.py` (`en`/`hi`/`te` audio + 6 SVGs)
 
 ## Part VI — Frontier Speech-LLMs & Full-Duplex Dialogue
 

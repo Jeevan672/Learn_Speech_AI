@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 210" role="img" aria-label="Comparison of native-script code-switching, Romanized Tenglish, and ambiguous Hinglish word main">
+  <rect x="0" y="0" width="820" height="210" rx="10" fill="#faf8f4" stroke="#d9d4c7"/>
+  <text x="410" y="25" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="#4f5d75" letter-spacing="0.8">NATIVE-SCRIPT VS. ROMANIZED CODE-SWITCHING (AND WHERE HEURISTICS FAIL)</text>
+
+  <rect x="20" y="42" width="780" height="44" rx="6" fill="#ffffff" stroke="#d9d4c7"/>
+  <text x="34" y="68" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700" fill="#2a7b5c">NATIVE</text>
+  <rect x="100" y="50" width="48" height="28" rx="4" fill="#e8f3ee" stroke="#2a7b5c"/><text x="124" y="68" text-anchor="middle" font-size="11" fill="#222533">ఈ (te)</text>
+  <rect x="156" y="50" width="84" height="28" rx="4" fill="#eaf0fb" stroke="#2e5aa8"/><text x="198" y="68" text-anchor="middle" font-size="11" fill="#222533">audio (en)</text>
+  <rect x="248" y="50" width="76" height="28" rx="4" fill="#e8f3ee" stroke="#2a7b5c"/><text x="286" y="68" text-anchor="middle" font-size="11" fill="#222533">చాలా (te)</text>
+  <rect x="332" y="50" width="80" height="28" rx="4" fill="#eaf0fb" stroke="#2e5aa8"/><text x="372" y="68" text-anchor="middle" font-size="11" fill="#222533">clear (en)</text>
+  <rect x="420" y="50" width="64" height="28" rx="4" fill="#e8f3ee" stroke="#2a7b5c"/><text x="452" y="68" text-anchor="middle" font-size="11" fill="#222533">గా (te)</text>
+  <rect x="492" y="50" width="78" height="28" rx="4" fill="#e8f3ee" stroke="#2a7b5c"/><text x="531" y="68" text-anchor="middle" font-size="11" fill="#222533">ఉంది (te)</text>
+  <text x="782" y="68" text-anchor="end" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700" fill="#4f5d75">CMI=33.3% · 4 switches</text>
+
+  <rect x="20" y="96" width="780" height="44" rx="6" fill="#ffffff" stroke="#d9d4c7"/>
+  <text x="34" y="122" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700" fill="#bf4520">ROMAN</text>
+  <rect x="100" y="104" width="86" height="28" rx="4" fill="#fdf2ee" stroke="#bf4520"/><text x="143" y="122" text-anchor="middle" font-size="11" fill="#222533">nenu (te*)</text>
+  <rect x="194" y="104" width="86" height="28" rx="4" fill="#eaf0fb" stroke="#2e5aa8"/><text x="237" y="122" text-anchor="middle" font-size="11" fill="#222533">audio (en)</text>
+  <rect x="288" y="104" width="94" height="28" rx="4" fill="#eaf0fb" stroke="#2e5aa8"/><text x="335" y="122" text-anchor="middle" font-size="11" fill="#222533">record (en)</text>
+  <rect x="390" y="104" width="138" height="28" rx="4" fill="#fdf2ee" stroke="#bf4520"/><text x="459" y="122" text-anchor="middle" font-size="11" fill="#222533">chestunnanu (te*)</text>
+  <text x="782" y="122" text-anchor="end" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700" fill="#4f5d75">CMI=50.0% · 2 switches</text>
+
+  <rect x="20" y="150" width="780" height="44" rx="6" fill="#fff7ed" stroke="#d97706"/>
+  <text x="34" y="176" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700" fill="#d97706">TRAP!</text>
+  <rect x="100" y="158" width="122" height="28" rx="4" fill="#fef3c7" stroke="#d97706"/><text x="161" y="176" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">"main" (en or मैं?)</text>
+  <text x="240" y="176" font-family="system-ui,sans-serif" font-size="10.5" fill="#4f5d75">"main menu open karo" (en) vs "main ghar ja raha hoon" (hi) — script alone cannot disambiguate!</text>
+</svg>

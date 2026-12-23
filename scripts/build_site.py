@@ -1374,7 +1374,7 @@ def render_markdown_document(
 
     _transform_quiz_blocks(soup)
     math_fold_count = 0
-    if source_file.parent.name == "chapters":
+    if source_file.parent.name == "chapters" or source_file.name == "part_05_indic_guide.md":
         math_fold_count = _apply_accessible_reading_layers(soup)
 
     # Inject interactive DSP widget before Guided Exercises or Code Walkthrough if requested
@@ -1411,8 +1411,8 @@ def render_markdown_document(
             meta.append(s3)
         h1.insert_after(meta)
 
-    # Add subtle current-level journey banner inside chapter pages
-    if source_file.parent.name == "chapters" and soup.find(attrs={"data-min-level": True}) is not None:
+    # Add subtle current-level journey banner inside chapter pages & Part V guide
+    if (source_file.parent.name == "chapters" or source_file.name == "part_05_indic_guide.md") and soup.find(attrs={"data-min-level": True}) is not None:
         banner = BeautifulSoup(
             '<div class="level-journey-banner" role="note" aria-label="Current learning path">'
             '<div class="lj-item lj-beginner"><span class="tier-badge tier-beginner">Beginner Path</span> '

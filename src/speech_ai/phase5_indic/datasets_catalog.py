@@ -26,11 +26,12 @@ INDIC_DATASETS: dict[str, SpeechDatasetSpec] = {
         name="Mozilla Common Voice (via Mozilla Data Collective)",
         url="https://mozilladatacollective.com/",
         languages=("en", "hi", "te"),
-        license_name="CC-0 / MDC Terms",
+        license_name="CC0 1.0 Universal (Scripted Speech) / MDC Terms",
         gated=True,
         access_notes=(
-            "Distributed through Mozilla Data Collective (https://mozilladatacollective.com/); requires account "
-            "registration, updated terms acceptance (no speaker re-identification or re-hosting), and an API key."
+            "Moved to Mozilla Data Collective (https://mozilladatacollective.com/) on 2025-10-31; requires account "
+            "registration, terms acceptance (no speaker re-identification or re-hosting), and an API key. "
+            "(Verified 2026-12-23.)"
         ),
         loader_hint="Download per-language tarball via MDC CLI/API key using common-voice-datasets portal.",
     ),

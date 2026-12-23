@@ -333,6 +333,32 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert "factorization assumption" in ch21_soup.get_text().lower()
     assert "dur_logits[..., 1:]" in ch21_soup.get_text()
 
+    # Verify Phase 5 consolidated Part V Indic track (en/hi/te 3-Level Edition)
+    p5_soup = BeautifulSoup((out_dir / "part-05-indic.html").read_text(encoding="utf-8"), "html.parser")
+    assert len(p5_soup.select(".level-journey-banner")) == 1
+    assert len(p5_soup.select('section[data-min-level="intermediate"]')) == 1
+    assert len(p5_soup.select('section[data-min-level="advanced"]')) == 1
+    assert len(p5_soup.select(".story-card")) >= 1
+    assert len(p5_soup.select(".why-card")) >= 1
+    assert len(p5_soup.select(".analogy-card")) >= 1
+    assert len(p5_soup.select(".summary-card")) >= 1
+    assert len(p5_soup.select(".glossary-card")) >= 6
+    assert len(p5_soup.select(".term-tip[data-def]")) >= 4
+    assert len(p5_soup.select(".code-fold")) >= 1
+    assert len(p5_soup.select(".code-output-wrap")) >= 1
+    assert not any(0x0B80 <= ord(ch) <= 0x0BFF for ch in str(p5_soup))
+    for rel_asset in [
+        "assets/audio/p5_en_sample.wav",
+        "assets/audio/p5_hi_sample.wav",
+        "assets/audio/p5_te_sample.wav",
+        "assets/images/p5_typology_en_hi_te.svg",
+        "assets/images/p5_unicode_nfc_nfd.svg",
+        "assets/images/p5_codeswitch_native_vs_roman.svg",
+        "assets/images/p5_multilingual_asr_pipeline.svg",
+        "assets/images/p5_multilingual_tts_pipeline.svg",
+    ]:
+        assert (out_dir / rel_asset).is_file(), f"Missing Phase 5 asset: {rel_asset}"
+
     # Verify Phase 4 3-level chapters (Ch 16, 17, 18, 19, 20) + real audio/SVG assets
     for n in [16, 17, 18, 19, 20]:
         cn = BeautifulSoup((out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8"), "html.parser")

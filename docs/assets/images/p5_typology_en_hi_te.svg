@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 220" role="img" aria-label="Comparison of English, Hindi, and Telugu writing systems, phonology, and Speech AI traps">
+  <rect x="0" y="0" width="820" height="220" rx="10" fill="#faf8f4" stroke="#d9d4c7"/>
+  <text x="410" y="26" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="#4f5d75" letter-spacing="0.8">THREE-LANGUAGE TYPOLOGY: ENGLISH (en) · HINDI (hi) · TELUGU (te)</text>
+  <rect x="20" y="44" width="246" height="154" rx="8" fill="#ffffff" stroke="#2e5aa8" stroke-width="1.5"/>
+  <text x="143" y="68" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="700" fill="#2e5aa8">ENGLISH · en_us</text>
+  <text x="143" y="90" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#222533">Latin Alphabet</text>
+  <text x="143" y="112" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4f5d75">Deep, irregular spelling</text>
+  <text x="143" y="132" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#222533">rough / through / though</text>
+  <text x="143" y="154" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" fill="#4f5d75">Stress-timed · Dr. / </text>
+  <text x="143" y="178" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" font-weight="700" fill="#2e5aa8">Needs CMUdict + ITN</text>
+
+  <rect x="287" y="44" width="246" height="154" rx="8" fill="#ffffff" stroke="#bf4520" stroke-width="1.5"/>
+  <text x="410" y="68" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="700" fill="#bf4520">HINDI · hi_in</text>
+  <text x="410" y="90" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#222533">Devanagari Abugida</text>
+  <text x="410" y="112" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4f5d75">Context schwa deletion</text>
+  <text x="410" y="132" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#222533">कमल /kəməl/ · कमला /kəmlɑː/</text>
+  <text x="410" y="154" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" fill="#4f5d75">Aspiration · U+0958 Excl.</text>
+  <text x="410" y="178" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" font-weight="700" fill="#bf4520">Needs Schwa Rules + NFC</text>
+
+  <rect x="554" y="44" width="246" height="154" rx="8" fill="#ffffff" stroke="#2a7b5c" stroke-width="1.5"/>
+  <text x="677" y="68" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="700" fill="#2a7b5c">TELUGU · te_in</text>
+  <text x="677" y="90" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#222533">Telugu Abugida</text>
+  <text x="677" y="112" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4f5d75">Agglutinative · vowel length</text>
+  <text x="677" y="132" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#222533">పలు (palu) vs పాలు (paːlu)</text>
+  <text x="677" y="154" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" fill="#4f5d75">No final schwa drop · కై split</text>
+  <text x="677" y="178" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" font-weight="700" fill="#2a7b5c">Score CER + Short Mask</text>
+  <text x="410" y="211" text-anchor="middle" font-family="system-ui,sans-serif" font-size="9.8" fill="#4f5d75">Scope note: en, hi, te illustrate three distinct families/scripts — they do not represent all 22+ scheduled Indian languages.</text>
+</svg>
