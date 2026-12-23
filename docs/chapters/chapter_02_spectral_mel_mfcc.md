@@ -1,132 +1,110 @@
-# Chapter 2 — Fourier Intuition, Windows, Spectrograms, Mel Hearing, and Cepstral Features
+# Chapter 2 — Fourier Transform, STFT, Spectrograms, Mel Hearing & MFCCs
 
-> **Chapter Goal:** Understand conceptually and build from scratch why Speech AI shifts from time waveforms to spectra, why finite cuts leak phantom frequencies, how STFT tracks speaking over time, how human ears warp frequency onto the Mel scale, and how MFCCs separate pitch from phoneme shape (`labs/part_01/chapter_02_spectrogram.py`).  
-> **Code Module:** [`src/speech_ai/phase1_dsp/spectral.py`](../../src/speech_ai/phase1_dsp/spectral.py)  
-> **Visual Diagram:** [`diagrams/p1-dsp-feature-pipeline.html`](../../diagrams/p1-dsp-feature-pipeline.html)  
-> **Interactive Notebook:** [`notebooks/01_audio_signal_foundations.ipynb`](../../notebooks/01_audio_signal_foundations.ipynb)
+> **Chapter Goal:** Start from **zero Fourier math** and discover how a computer turns the exact **`"Hello"`** recording from Chapter 1 into **frequencies, spectrograms, Mel bands, and MFCCs**—understanding **DFT/FFT**, **windowing & leakage**, **STFT time–frequency trade-offs**, **Mel psychoacoustics**, and **cepstral features** ([`labs/part_01/chapter_02_spectrogram.py`](../../labs/part_01/chapter_02_spectrogram.py)).  
+> **Code Module:** [`src/speech_ai/phase1_dsp/spectral.py`](../../src/speech_ai/phase1_dsp/spectral.py) · **Visual Atlas:** [`diagrams/p1-dsp-feature-pipeline.html`](../../diagrams/p1-dsp-feature-pipeline.html) · **Notebook:** [`notebooks/01_audio_signal_foundations.ipynb`](../../notebooks/01_audio_signal_foundations.ipynb)
 
 ---
 
 ## Learning Objectives
 
-By the end of Chapter 2, you will grasp the complete conceptual journey from vibrating air to the exact tensor fed into modern ASR and TTS models:
+By the end of Chapter 2, you will be able to:
 
-1. Why time-domain waveforms obscure phoneme identity and how harmonic resonance probes ("tuning forks" and spinning complex phasors) uncover hidden frequency structure.
-2. What **Fourier transforms** measure, why real microphones always produce symmetric positive/negative frequencies (`rfft`), and why Cooley–Tukey's **FFT** makes real-time spectral analysis tractable.
-3. Why chopping a short speech frame causes **spectral leakage**, how tapered **Hann/Hamming/Blackman** windows suppress phantom splatter, and why **zero-padding** never creates new frequency resolution.
-4. Why single global spectra erase word order and how the **Short-Time Fourier Transform (STFT)** balances consonant sharpness vs. pitch detail under time–frequency uncertainty and **COLA** invertibility.
-5. How cochlea mechanics shape the **Mel scale** (HTK vs. Slaney), why log compression matches loudness perception, how the **Cepstrum / MFCC** disentangles pitch from vocal-tract shape, and why neural ASR evolved from `39`-dim MFCCs to `80`-bin log-Mels.
+1. **Beginner:** Explain in plain English why computers convert raw waveforms into **sheet-music spectrograms**, what the **Mel scale** mimics in the human ear, and why **MFCCs** summarize vocal-tract shape.
+2. **Intermediate:** Follow the **same `"Hello"` clip** through **FFT → STFT → Log-Mel → MFCC**, avoid **periodic vs. symmetric window bugs**, **window vs. hop-size confusion**, and **HTK vs. Slaney Mel mismatches**, and verify exact tensor shapes in Python.
+3. **Advanced:** Derive **complex orthogonality & Parseval's theorem**, explain **COLA vs. NOLA** weighted overlap-add, apply the **orthonormal DCT-II & Furui $\Delta/\Delta\Delta$** equations, and trace why neural ASR shifted from `39`-dim MFCCs to `80`-bin log-Mels and learned 1D CNN stems (**Ch. 4–15**).
+
+---
+
+> **A Real-World Moment:**
+> Open the **`"Hello"`** waveform from Chapter 1. You see `11,465` jagged numbers bouncing up and down. Now ask a simple question: **is a deep bass voice playing, a crisp `"s"` hiss, or both at once?** Looking at raw wave height alone makes it nearly impossible to tell — especially when two sounds overlap in air!
+>
+> **How can a computer tell *which* frequencies are inside `"Hello"`—and *when* each one happens?**
+
+<div class="audio-demo-card">
+  <div class="audio-demo-head">
+    <strong>Recurring Sample — <code>"Hello"</code> (Exact Same Clip From Ch. 1 · 16 kHz mono)</strong>
+    <span class="audio-demo-meta">0.72 s · 11,465 samples · fed into every stage below</span>
+    <button class="audio-play-btn" type="button" data-audio-src="../assets/audio/ch01_hello_16k.wav">▶ Play Hello</button>
+  </div>
+  <audio class="demo-audio" controls preload="auto" src="../assets/audio/ch01_hello_16k.wav">Download <a href="../assets/audio/ch01_hello_16k.wav">ch01_hello_16k.wav</a>.</audio>
+</div>
+
+> **Why This Problem Matters:**
+> Every modern ASR and TTS frontend—from **Whisper (`80/128`-bin log-Mel, Ch. 5)** and **Conformer (Ch. 9)** to **Tacotron 2, FastSpeech 2, HiFi-GAN & VITS (Ch. 11–13)**—reads **time–frequency representations**, not raw sample-by-sample waveforms. Understanding STFT and Mel filterbanks prevents silent feature mismatches that quietly ruin model accuracy.
 
 > **In Plain English (No Math Needed):**
-> A **waveform** shows *how loud* a sound is over time, like watching volume bounce on a meter. A **spectrogram** (built using the Fourier transform) is like **sheet music**: it shows *which notes* (low bass vs. crisp *s* hiss) are playing at every instant.
-> - **Why Mel?** Human ears notice tiny pitch changes in low voices far better than huge jumps at high whistles — so the **Mel scale** stretches the low notes and squeezes the high ones, just like your ear does.
-> - **Why MFCCs?** They summarize the *shape* of that sheet music into ~13 compact numbers per slice — great for distinguishing *"ee"* from *"ah"*.
-> - **Read your way:** Stick to the pictures and the Mel slider on your first read; expand the Fourier/DCT equations only if you want the exact algebra.
+> Imagine hearing a chord on a piano and trying to write down the notes.
+> - **<abbr class="term-tip" tabindex="0" data-term="Fourier Transform (FFT)" data-def="A mathematical prism that splits a mixed sound wave into the strength of each pure frequency (low bass up to high hiss).">Fourier Transform (FFT)</abbr>:** Like a **glass prism splitting white light into a rainbow**, it splits one mixed sound into pure tones from deep bass (`0 Hz`) to sharp treble (`8,000 Hz`).
+> - **<abbr class="term-tip" tabindex="0" data-term="Spectrogram (STFT)" data-def="A 2D image built by slicing audio into tiny overlapping moments and running an FFT on each slice: time left-to-right, pitch bottom-to-top, brightness = loudness.">Spectrogram (STFT)</abbr>:** Like **sheet music**, it runs that prism on short overlapping slices so you can see *which* notes play *when*.
+> - **<abbr class="term-tip" tabindex="0" data-term="Mel Scale" data-def="A perceptual pitch scale that stretches low frequencies (where human ears notice tiny differences) and compresses high frequencies (where ears hear broad bands).">Mel Scale</abbr>:** Adjusts the vertical axis to match **how human ears hear**—giving generous room to warm vowel frequencies and squeezing ultra-high whistles.
+> - **<abbr class="term-tip" tabindex="0" data-term="MFCC" data-def="Mel-Frequency Cepstral Coefficients: ~13 compact summary numbers per audio slice describing the smooth shape of the mouth/throat spectrum rather than pitch.">MFCCs</abbr>:** A **13-number postcard summary** of each slice's smooth spectral shape—great for telling *"ee"* from *"ah"*!
 
----
+> **Everyday Analogy *(and Its Limit)*:**
+> Think of the **Fourier Transform** like tasting a fruit smoothie and listing the exact recipe (*"60% mango, 30% banana, 10% lime"*), and a **spectrogram** like listing the recipe for **every spoonful from start to finish**. *(Limit: real speech sounds change continuously, so using very short spoonfuls freezes fast clicks sharply while blurring exact pitches—the time–frequency trade-off you will see below!)*
 
-## 1. Seeing Sound by Frequency Instead of Time
+### Visual Walkthrough: One `"Hello"` Clip Across All 5 Representations
 
-In Chapter 1, we noticed a frustrating puzzle: a spoken `/a/` vowel shifts wildly in raw waveform samples if you move a microphone two centimeters closer or delay playback by half a millisecond, yet every listener recognizes it instantly.
+<figure class="editorial-illustration">
+  <img src="../assets/images/ch02_hello_5stage_pipeline.svg" alt="Same Hello audio recording transformed through 5 real computed stages: Waveform (11465,), FFT (257,), STFT (257, 72), Log-Mel (80, 72), and MFCC (13, 72)">
+  <figcaption><strong>Figure 2.1 — Five Ways to Look at the Exact Same <code>"Hello"</code> Clip:</strong> Every panel above was computed directly from <code>ch01_hello_16k.wav</code> using this repository's code! Read left to right: <strong>(1) Waveform</strong> <code>(11465,)</code> shows loudness over time; <strong>(2) 1-Frame FFT</strong> <code>(257,)</code> shows which frequencies live inside one <code>32 ms</code> vowel slice; <strong>(3) STFT</strong> <code>(257, 72)</code> stacks 72 overlapping frames into linear-Hz sheet music; <strong>(4) Log-Mel</strong> <code>(80, 72)</code> warps vertical spacing to match human hearing (the direct input to <strong>Whisper &amp; TTS</strong>); <strong>(5) MFCC</strong> <code>(13, 72)</code> compresses each column into 13 smooth vocal-shape numbers.</figcaption>
+</figure>
 
-The secret lies in how humans perceive sound. Walk into a room containing a grand piano with the damper pedal held down and sing a clear note `/a/`. Stop singing suddenly and listen closely: specific piano strings continue humming sympathetically in the silence—matching not just your fundamental pitch ($F_0$), but the overtones boosted by your throat and mouth formants ($F_1, F_2, F_3$)! Strings tuned to non-present frequencies stay completely quiet.
+### Why Waveform Alone Is Not Enough
 
-That physical miracle—decomposing one tangled airwave into how strongly each pure tone contributes—is **spectral analysis** ([Julius O. Smith III, MDFT](https://www.dsprelated.com/freebooks/mdft/)). Once represented by frequency rather than raw sample index:
-- Small millisecond time shifts *do not* erase where your formants $F_1, F_2$ sit on the frequency axis.
-- Simultaneous sounds that collided in time (a `120 Hz` voice vs. a `60 Hz` electrical hum vs. `5,000 Hz` `/s/` hiss) separate cleanly into distant neighborhoods along frequency!
+In Chapter 1, delaying `"Hello"` by `0.5 ms` or flipping its sign changed *every* sample number even though it sounded identical. Turning `"Hello"` into a frequency map solves two huge puzzles at once:
+1. **Shift robustness:** Millisecond shifts move phase, **not** where your vowel resonance peaks (formants $F_1, F_2$) sit in Hertz!
+2. **Separating mixed sounds:** A `60 Hz` electrical hum, a `125 Hz` voice, and a `5,000 Hz` `"s"` hiss collide on the same waveform line—yet sit in completely separate rows on a spectrogram!
 
----
-
-## 2. How the Fourier Transform Works (Without Losing Intuition)
-
-### 2.1 From Correlation Probes to the "Phase Trap"
-
-Suppose we want to measure how much `500 Hz` energy hides inside a `32 ms` speech snippet `x[n]`. The natural engineering idea is **template matching** (correlation / dot product): multiply our recorded wave point-by-point with a pure `500 Hz` reference wave and add up the products over the frame.
-- If the signal genuinely vibrates at `500 Hz` in step with our probe, positive hills multiply positive hills and negative dips multiply negative dips—every single term stays positive and adds up to a **large score**.
-- If the signal vibrates at a different frequency like `750 Hz`, sometimes they push together (`+`) and just as often they fight (`-`), canceling cleanly toward **zero**.
-
-Wait—there is a subtle catch (**the phase trap**): what if the true `500 Hz` voice entered your microphone a quarter-cycle shifted (a pure `sine` wave while your probe is a `cosine` wave)? Multiplying `sin` by `cos` cancels cleanly to **zero**, fooling a cosine-only detector into swearing no `500 Hz` wave exists!
-
-Fourier solved this elegantly by probing with **two perpendicular waves at once**: a horizontal `cosine` probe (Real axis) and a `90°`-shifted vertical `sine` probe (Imaginary axis). Geometrically, plotting `(cos, sin)` traces a spinning clock hand around a unit circle—written compactly via Euler's identity:
-
-$$e^{-i\theta} = \cos\theta - i\sin\theta$$
-
-Think of each Discrete Fourier Transform bin $X[k]$ simply as measuring how strongly the audio pushes that spinning clock hand tuned to frequency $f_k = k \cdot \frac{f_s}{N}$:
-- The **magnitude $|X[k]| = \sqrt{\text{Re}^2 + \text{Im}^2}$** tells you *how strong* frequency $f_k$ is regardless of starting shift—completely phase-invariant!
-- The **angle $\angle X[k]$** tells you the *starting rotation* (alignment) of that frequency inside the frame.
-
-$$X[k] = \sum_{n=0}^{N-1} x[n]\, e^{-i\frac{2\pi k n}{N}} \qquad \text{(Probing frequency bin } k \in \{0, \dots, N-1\} \text{)}$$
-
-<details class="quiz-answer">
-<summary>Optional Mathematical Proof — Inverse DFT, Orthogonality, and Parseval's Energy Conservation</summary>
-<div class="quiz-answer-body">
-<p>Reconstructing time audio from spectral bins simply plays back every rotating probe weighted by $X[k]/N$. Every probe frequency $m \neq k$ cancels cleanly over one integer frame length because equally spaced roots of unity around the circle sum to zero:</p>
-$$\sum_{n=0}^{N-1} e^{i\frac{2\pi (m - k) n}{N}} = \begin{cases} N, & \text{if } m \equiv k \pmod N \\ 0, & \text{otherwise} \end{cases}$$
-<p>By <strong>Parseval's Theorem</strong>, rotating coordinate bases preserves vector length/energy exactly: total squared waveform energy in time equals $1/N$ times total squared magnitude energy across all $N$ frequency bins.</p>
+<div class="level-teaser" data-teaser-for="intermediate">
+  <span><strong>Ready to see how FFT works, why chopping leaks phantom frequencies, how window vs. hop size behave, and run the Python pipeline?</strong> Open the Intermediate path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="intermediate">Open Intermediate →</button>
 </div>
-</details>
 
-### 2.2 Why Real Microphones Have Mirror Symmetry (`rfft`)
+<!-- level:intermediate:start -->
 
-Inspect the complex output of a 512-point DFT and you notice bins `257..511` mirror bins `255..1` with flipped imaginary sign (`X[N - k] = X*[k]`). Why?
+## 1. Intermediate Path — FFT, Windowing, STFT, Mel & Python
 
-Think geometrically about spinning arrows: a real back-and-forth vibration along a straight pressure line (`cos θ`) is always the sum of two twin arrows spinning in opposite directions at the exact same speed (`+f` clockwise and `-f` counter-clockwise), canceling any sideways imaginary motion so pressure stays 100% real! Because negative-frequency bins above Nyquist carry redundant mirror copies, speech pipelines call **Real FFT (`rfft`)**, computing only the **`N/2 + 1` unique frequency bins** from `0 Hz` (DC) up to `f_s / 2` (Nyquist, e.g., `257` bins for `N=512`).
+### 1.1 From Resonance Probes to `rfft` & Cooley–Tukey FFT
 
-### 2.3 Why Cooley–Tukey Radix-2 FFT Unlocked Digital Audio ([1965](https://doi.org/10.1090/S0025-5718-1965-0178586-1))
+Imagine walking up to a grand piano with the sustain pedal down and singing `"ah"`. Only the strings matching your pitch and overtones hum back! The **Discrete Fourier Transform (DFT)** does that digitally by correlating your frame `x[n]` against pure rotating probes tuned to frequencies $f_k = k \cdot \frac{f_s}{N}$:
 
-Direct dot products against $N$ probes for $N$ bins require $N^2$ operations (`262,144` operations for one short `512`-sample frame). Multiplying across thousands of speech frames quickly bogged down early computers.
+- **The Phase Trap:** Testing with a `cosine`-only wave completely misses a `90°`-shifted `sine` wave (dot product = `0`). Combining **cosine (Real)** and **sine (Imaginary)** as a complex spinning arrow $e^{-i\theta} = \cos\theta - i\sin\theta$ solves this completely: magnitude $|X[k]| = \sqrt{\text{Re}^2 + \text{Im}^2}$ is phase-invariant!
 
-In 1965, James Cooley and John Tukey popularized a remarkable symmetry trick for power-of-two lengths ($N = 2^p$): split your frame into **even timestamps** (`0, 2, 4, ...`) and **odd timestamps** (`1, 3, 5, ...`). Computing the smaller half-size DFTs $E[k]$ and $O[k]$ once lets you assemble *both* lower frequency bin $k$ and upper frequency bin $k + N/2$ in a single pair of add/subtract **"butterfly"** steps! Repeating that split recursively shrinks $N^2 \to N\log_2 N$—cutting `262,144` operations down to `4,608` (a **~57× speedup**), making real-time spectrograms effortless even on microcontrollers (`fft_radix2` in [`spectral.py`](../../src/speech_ai/phase1_dsp/spectral.py)).
+$$X[k] = \sum_{n=0}^{N-1} x[n]\, e^{-i\frac{2\pi k n}{N}} \qquad \bigl(k \in \{0, \dots, N-1\}\bigr)$$
 
----
+- **Why `rfft` outputs `N/2 + 1` bins:** Real audio has mirror symmetry above Nyquist (`X[N - k] = X*[k]`), so bins `257..511` of a `512`-point FFT repeat bins `255..1`. Calling `np.fft.rfft` keeps only the **`257` unique bins** from `0 Hz` (DC) to `8,000 Hz` (Nyquist).
+- **Why Radix-2 FFT changed audio history ([Cooley & Tukey, 1965](https://doi.org/10.1090/S0025-5718-1965-0178586-1)):** Naive DFT costs $N^2 = 512^2 = 262,144$ operations per frame. Splitting even and odd samples recursively via "butterfly" steps shrinks that to $N\log_2 N = 512 \times 9 = \mathbf{4,608}$ operations (**~57× faster**)!
 
-## 3. Windowing, Spectral Leakage, and The Truth About Zero-Padding
+### 1.2 Windowing, Spectral Leakage & Zero-Padding
 
-### 3.1 Why Chops Splatter Energy Everywhere (Spectral Leakage)
+Chopping a `512`-sample (`32 ms`) slice straight out of `"Hello"` (**Rectangular window**) makes its start and end slam abruptly to zero when wrapped around a loop. That cliff edge forces energy to splatter sideways into fake ripples (**spectral leakage**, `-13 dB` sidelobes) that bury quiet consonants!
 
-Suppose you record a pristine `515.6 Hz` whistle at `16 kHz` and take a `512`-point DFT. Bin spacing is `16000 / 512 = 31.25 Hz`, putting bin `16` at `500.0 Hz` and bin `17` at `531.25 Hz`—our tone lands squarely *between* bins!
+Fading both ends smoothly down to zero (**windowing**, [Harris, 1978](https://doi.org/10.1109/PROC.1978.10837)) trades peak sharpness against clean dark valleys:
 
-Even worse, look at what cutting out `512` raw samples (**Rectangular window**) physically did to the wave: when DFT pretends your `512`-sample loop repeats seamlessly forever head-to-tail, a frequency that does not complete an exact whole number of cycles inside `512` samples slams down from `+0.8` at sample `511` straight to `0.0` at sample `0`! Creating an instant cliff edge in time forces Fourier probes across the **entire spectrum** to ripple furiously (`-13 dB` sidelobes) to synthesize that sharp jump. Faint high consonants get completely drowned underneath leaked ripples from loud bass vowels (**spectral leakage**).
-
-### 3.2 Tapered Windows: Trading Peak Width for Clean Dark Valleys ([Harris, 1978](https://doi.org/10.1109/PROC.1978.10837))
-
-The fix is wonderfully physical: instead of chopping a frame out with scissors, softly fade its volume from `0` up to `1` in the middle and smoothly back down to `0` at both ends (**windowing**) so looping head-to-tail has zero cliff jump!
-
-There is always a trade-off between how **narrow** a frequency spike appears (**main-lobe width**, controlling ability to distinguish two neighboring tones) and how **quiet** surrounding empty regions stay (**highest sidelobe**, controlling leakage maskings):
-
-| Window Shape | Leakage Suppression (Highest Sidelobe) | Frequency Blur (Main-Lobe Width) | Where It Appears in Speech AI |
+| Window | Highest Sidelobe (Leakage) | Main-Lobe Width | Common Speech AI Toolkits |
 |---|---|---|---|
-| **Rectangular** (no taper) | `-13 dB` (severe splatter) | Narrowest ($2\Delta f$) | Almost never used on real speech |
-| **Hann** (smooth raised cosine hitting exact `0` edges) | **`-31 dB`** (clean decay) | Moderate ($4\Delta f$) | Modern standard in **librosa, Whisper, PyTorch, HiFi-GAN** |
-| **Hamming** (raised cosine with tiny non-zero pedestal at edges) | **`-43 dB`** (great close suppression) | Moderate ($4\Delta f$) | Classic **Kaldi / HTK MFCC** feature pipelines |
-| **Blackman** (double-cosine smoother fade) | **`-58 dB`** (ultra-clean dark valleys) | Wide ($6\Delta f$) | Acoustic distortion tests and high-dynamic-range tone measurement |
+| **Rectangular** (no fade) | `-13 dB` (severe splatter) | Narrowest ($2\Delta f$) | Almost never used on real speech |
+| **Hann** (smooth cosine taper) | **`-31 dB`** | Moderate ($4\Delta f$) | **Whisper, librosa, PyTorch, HiFi-GAN** |
+| **Hamming** (small edge pedestal) | **`-43 dB`** | Moderate ($4\Delta f$) | Classic **Kaldi / HTK MFCC** |
+| **Blackman** (double cosine) | **`-58 dB`** | Wide ($6\Delta f$) | High-dynamic-range tone analysis |
 
-> **Subtle Implementation Bug — Periodic vs. Symmetric Windows (`sym=False` / `fftbins=True`):**  
-> Notice in [`spectral.py`](../../src/speech_ai/phase1_dsp/spectral.py) that FFT analysis uses **`periodic=True`** (matching `scipy.signal.windows.hann(L, sym=False)` or `scipy.signal.get_window("hann", L, fftbins=True)`), dividing the cosine angle by `L` instead of `L - 1`. Why? Because FFT treats frames as seamless repeating loops where index `L` wraps right back onto index `0`. Dividing by `L - 1` puts two consecutive zero values right next to each other across loop wraps, injecting slight gain ripple into STFT/ISTFT!
+- **Edge Case 1 — Periodic vs. Symmetric Window:** FFT analysis treats each frame as a repeating loop, so use **`periodic=True`** (`scipy.signal.windows.hann(L, sym=False)` or `scipy.signal.get_window("hann", L, fftbins=True)`), dividing by `L` rather than `L - 1`. Symmetric `sym=True` duplicates the zero endpoint across wraps and injects slight gain ripple in STFT/ISTFT!
+- **Edge Case 2 — The Zero-Padding Illusion:** Padding a `512`-sample frame (`31.25 Hz` bin spacing at `16 kHz`) with zeros out to `n_fft = 2048` shrinks spacing to `7.81 Hz`—yet **cannot split two close tones**! It only draws smooth interpolated dots between the same wide peaks determined by the true `32 ms` non-zero slice.
 
-### 3.3 The Zero-Padding Illusion
+### 1.3 STFT: Window Size vs. Hop Size (and Time–Frequency Uncertainty)
 
-Many beginners assume appending `1,500` trailing zeros onto a `512`-sample (`32 ms`) windowed frame before calling `rfft(..., n=2048)` boosts physical frequency resolution `4×` because the spacing `fs / 2048` shrinks to `7.8 Hz`.
+Taking one FFT over an entire sentence erases word order (`"cat"` and `"tack"` contain similar frequencies!). **STFT** slides a short window of length `win_length` forward by **`hop_length`** samples each step ([Julius O. Smith III, SASP](https://www.dsprelated.com/freebooks/sasp/)).
 
-Conceptually, **you cannot invent information you never recorded**. Tacking zeros onto the end only asks DFT to evaluate points *in between* the same wide blurred peaks dictated by the true non-zero `32 ms` speech duration (**sinc/window interpolation**). Zero-padding reduces amplitude drop when a true pitch falls halfway between bins (**scalloping loss**) and draws prettier plots—*never* separates two close harmonics unless you physically capture a longer piece of real audio!
+- **Don't confuse Window Size vs. Hop Size:**
+  - **`win_length`** (e.g., `25 ms = 400` samples) sets **how blurred or sharp** each snapshot is in time vs. frequency!
+  - **`hop_length`** (e.g., `10 ms = 160` samples) sets **how often** you take snapshots (`100 frames/s`) and controls overlap!
+  - **`n_fft`** (e.g., `512`) is the FFT length (`>= win_length`); any extra difference (`512 - 400 = 112`) is zero-padding per frame.
 
----
-
-## 4. The Spectrogram (STFT) & Time–Frequency Uncertainty
-
-Taking one global Fourier transform over a 5-second sentence throws away **time**: the words `"cat"` and `"tack"` contain almost the exact same bag of acoustic phonemes shuffled in reverse, producing nearly identical whole-sentence spectra!
-
-To watch speech evolve phoneme by phoneme, the **Short-Time Fourier Transform (STFT)** slides a short window (`L`) along the waveform in steady steps (**hop size `H`**), computing one `rfft` column per snapshot and stacking columns left-to-right ([Julius O. Smith III, SASP](https://www.dsprelated.com/freebooks/sasp/)). Plotting time horizontally, frequency vertically, and log energy as color creates a **spectrogram**—the foundational 2-D visual language of speech scientists!
-
-### 4.1 The Heisenberg–Gabor Trade-Off in Speech Physics
-
-Look through a camera lens at traffic: a fast `1/1000 s` shutter freezes spinning spokes crisply while letting in almost no motion blur; a long exposure blurs cars cleanly while gathering sharp color averages. Signal physics obeys the identical **time–frequency uncertainty principle** ($\Delta t \cdot \Delta f \ge \frac{1}{4\pi}$):
-
-| Analysis Style | Window Length (`@ 16 kHz`) | Hop (`H`) | What Appears Razor-Sharp | What Gets Smeared |
+| Analysis Style | Window (`@ 16 kHz`) | Hop | Razor-Sharp Detail | Blurred Detail |
 |---|---|---|---|---|
-| **Wideband Spectrogram** | `~5–8 ms` (`80–128` samples) | `2 ms` | Individual **glottal pulses** (vertical stripes), brief **plosive clicks** (`/t/, /p/`), broad **formant trajectories** | Individual pitch harmonics (`k · F0` blend into smooth bands) |
-| **Standard Neural ASR / TTS** | **`25 ms`** (`400` samples, `n_fft=512`) | **`10 ms`** (`160`) | Clean compromise: `100 frames/sec` tracks rapid syllables while capturing broad formants & harmonics | Sub-5 ms sharp clicks blend slightly across 2 frames |
-| **Narrowband Spectrogram** | `~40–64 ms` (`640–1024`) | `10 ms` | Horizontal **musical pitch harmonics** (`125, 250, 375 Hz...` cleanly split!) | Stop bursts & consonant-vowel switches blur out across `50 ms` |
+| **Wideband** | `5–8 ms` (`80–128` samples) | `2 ms` | Fast plosives (`/p/, /t/`), glottal pulses | Individual pitch harmonics blend into formants |
+| **Neural Standard** | **`25 ms`** (`400`, `n_fft=512`) | **`10 ms`** (`160`) | Balanced syllables + broad formants (**Whisper/TTS**) | Sub-5 ms clicks span ~2 frames |
+| **Narrowband** | `40–64 ms` (`640–1024`) | `10 ms` | Discrete pitch harmonics (`F0, 2F0, 3F0...`) | Stop bursts smear across `50 ms` |
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 248" role="img" aria-labelledby="fig-ch2-wn-title fig-ch2-wn-desc" xmlns="http://www.w3.org/2000/svg">
@@ -147,8 +125,10 @@ Look through a camera lens at traffic: a fast `1/1000 s` shutter freezes spinnin
   <line class="ef-edge" x1="216" y1="84" x2="216" y2="150"/>
   <rect x="42" y="92" width="196" height="12" rx="4" class="ef-accent-fill" opacity="0.28"/>
   <rect x="42" y="124" width="196" height="14" rx="4" class="ef-accent-fill" opacity="0.34"/>
-  <text class="ef-mono" x="48" y="102">F2</text>
-  <text class="ef-mono" x="48" y="135">F1</text>
+  <rect class="ef-card" x="40" y="90" width="24" height="15" rx="3" opacity="0.95"/>
+  <rect class="ef-card" x="40" y="123" width="24" height="15" rx="3" opacity="0.95"/>
+  <text class="ef-eyebrow-accent" x="52" y="101" text-anchor="middle" font-size="9.5">F2</text>
+  <text class="ef-eyebrow-accent" x="52" y="134" text-anchor="middle" font-size="9.5">F1</text>
   <text class="ef-body" x="140" y="182" text-anchor="middle">Resolves plosives &amp; glottal stripes;</text>
   <text class="ef-body" x="140" y="200" text-anchor="middle">pitch harmonics merge cleanly into</text>
   <text class="ef-body" x="140" y="218" text-anchor="middle">broad formant hills (Δt tight)</text>
@@ -168,88 +148,118 @@ Look through a camera lens at traffic: a fast `1/1000 s` shutter freezes spinnin
   <text class="ef-eyebrow" x="680" y="39" text-anchor="middle">NARROWBAND · 40–64 ms WINDOW</text>
   <text class="ef-title" x="680" y="60" text-anchor="middle">Sharp Freq, Smeared Time</text>
   <rect class="ef-zone" x="574" y="74" width="212" height="84" rx="4"/>
-  <line class="ef-edge" x1="584" y1="88" x2="776" y2="88"/>
-  <line class="ef-edge" x1="584" y1="99" x2="776" y2="99"/>
-  <line class="ef-edge" x1="584" y1="110" x2="776" y2="110"/>
-  <line class="ef-edge" x1="584" y1="121" x2="776" y2="121"/>
-  <line class="ef-edge-accent" x1="584" y1="132" x2="776" y2="132"/>
-  <line class="ef-edge-accent" x1="584" y1="143" x2="776" y2="143"/>
-  <text class="ef-mono" x="760" y="140" text-anchor="end">F0, 2F0...</text>
+  <line class="ef-edge" x1="584" y1="84" x2="776" y2="84"/>
+  <line class="ef-edge" x1="584" y1="95" x2="776" y2="95"/>
+  <line class="ef-edge" x1="584" y1="106" x2="776" y2="106"/>
+  <line class="ef-edge" x1="584" y1="117" x2="776" y2="117"/>
+  <line class="ef-edge-accent" x1="584" y1="128" x2="776" y2="128"/>
+  <line class="ef-edge-accent" x1="584" y1="139" x2="776" y2="139"/>
+  <text class="ef-eyebrow-accent" x="772" y="153" text-anchor="end" font-size="9">F0, 2F0, 3F0...</text>
   <text class="ef-body" x="680" y="182" text-anchor="middle">Splits crisp horizontal pitch</text>
   <text class="ef-body" x="680" y="200" text-anchor="middle">harmonics k·F0 cleanly, while</text>
   <text class="ef-body" x="680" y="218" text-anchor="middle">fast stop releases smear (Δf tight)</text>
 </svg>
-<figcaption><strong>Figure 2.1 — Heisenberg–Gabor Uncertainty in STFT:</strong> Short windows capture fast stops and glottal pulses vertically; long windows capture discrete horizontal vocal harmonics; Speech AI lives in the balanced <code>25 ms / 10 ms</code> middle.</figcaption>
+<figcaption><strong>Figure 2.2 — Heisenberg–Gabor Uncertainty (Δt · Δf ≥ 1/4π):</strong> Short windows nail timing; long windows nail pitch harmonics; modern ASR &amp; TTS live in the balanced <code>25 ms / 10 ms</code> compromise.</figcaption>
 </figure>
 
-### 4.2 COLA & Inverting a Spectrogram Back to Audio (`ISTFT`)
+- **Edge Case 3 — `center=True` Leaks Future Samples in Streaming:** Standard offline `librosa.stft` pads `n_fft // 2` zeros on both sides (`center=True`), so frame `0` peeks ahead into future samples. Live streaming ASR (**Ch. 9**) must switch to `center=False` or causal left-padding!
 
-If a denoising system (Chapter 3) or TTS generator creates a clean STFT matrix, how do we stitch overlapping windowed frames back into one seamless waveform without choppy seams or trembling amplitude?
+### 1.4 Mel Scale: HTK vs. Slaney & Area Normalization
 
-Every time sample must receive **identical total accumulated window energy** as neighboring overlapping frames cross over it (**Constant Overlap-Add / COLA**). If you fade edges with a `Hann` window and slide forward cleanly by **50% (`hop = L/2`)** or **25% (`hop = L/4`)**, adjacent faded slopes always add neatly up to a constant flat gain across the entire interior of the utterance! Whenever weighted overlap-add divides by the sum of squared synthesis windows across active frames (`istft_from_scratch` in [`spectral.py`](../../src/speech_ai/phase1_dsp/spectral.py)), round-trip reconstruction achieves floating-point perfection (`< 1e-4` error)!
+Your inner ear's cochlea packs hair cells densely below `1,000 Hz` and spaces them logarithmically above `2,000 Hz` ([Stevens, Volkmann, & Newman, 1937](https://doi.org/10.1121/1.1915893)). Two incompatible Mel definitions circulate across toolkits—mixing them silently ruins pretrained models!
 
----
+| Frequency (Hz) | HTK Mel (`2595 log10(1+f/700)`) | Slaney Mel (`librosa` / Whisper default) | Notes |
+|---:|---:|---:|---|
+| `100 Hz` | `150.5` | `1.50` | Linear zone in Slaney |
+| `1,000 Hz` | `1,000.0` | `15.00` | Slaney switches linear → log here |
+| `4,000 Hz` | `2,146.1` | `35.16` | Notice different log curvature |
+| `8,000 Hz` | `2,840.0` | `45.25` | Never mix HTK & Slaney checkpoints! |
 
-## 5. How Ears Warp Pitch: The Mel Scale & Log-Mel Spectrograms
+- **Why Slaney Area Normalization (`norm="slaney"`) matters:** High-frequency Mel triangles are much wider in Hertz than low ones. Without dividing each triangle by its Hz width (`2 / (f_upper - f_lower)`), wide treble bands scoop up far more noise energy per channel!
+- **Why Log (`dB`) Compression matters:** Applying `10 log10(...)` (clamped by `top_db = 80.0`) mirrors Chapter 1's loudness perception so huge vowel-to-consonant power swings train stably in neural networks.
 
-Linear Hertz spacing (`0 -> 500 Hz` vs. `4000 -> 4500 Hz`) treats every `500 Hz` slice identically. Human ears emphatically do not!
+### 1.5 Try It in Python (Expected Output Verified)
 
-Walk along the spiraling **basilar membrane** inside your inner ear (**cochlea**): dense clusters of sensory hair cells pack tightly into the lower `100–1,000 Hz` zone where vowel formants and intonation carry subtle nuances, while hair-cell spacing stretches logarithmically wider above `2,000 Hz`, where `4,200 Hz` vs. `4,400 Hz` noise sounds practically indistinguishable. Notice that in music too, **doubling frequency (`200 -> 400 Hz` or `400 -> 800 Hz`)** always sounds like the same perceptual jump (**one octave**).
+Run our exact `"Hello"` clip through STFT → Log-Mel → MFCC and verify the HTK vs. Slaney numbers:
 
-In 1937, [Stevens, Volkmann, & Newman](https://doi.org/10.1121/1.1915893) ran classic psychoacoustic experiments asking listeners to tune knobs to "half pitch" or "equal perceptual spacing," mapping physical Hertz onto a subjective **Mel scale** (`melody`).
+```python
+import soundfile as sf
+from speech_ai.phase1_dsp.spectral import (
+    hz_to_mel, log_mel_spectrogram, mfcc_from_scratch, stft_from_scratch,
+)
 
-Two widely deployed Mel formulas exist in toolkits (causing notorious silent bugs if mixed!):
-1. **HTK / O'Shaughnessy Formula:** Smooth logarithmic curve everywhere (`m = 2595 log10(1 + f / 700)`), historically used in HTK, Kaldi, and several ASR benchmarks.
-2. **Slaney Formula (`librosa` / Whisper default):** Strictly **linear below `1,000 Hz`** (`m = 3f / 200`, assigning exact `15 Mels` at `1000 Hz`), transitioning seamlessly into **logarithmic above `1,000 Hz`**. You can compare both interactively using Chapter 2's Mel slider below!
+wav, sr = sf.read("docs/assets/audio/ch01_hello_16k.wav")
+stft = stft_from_scratch(wav, n_fft=512, hop_length=160, win_length=400, center=True)
+log_mel = log_mel_spectrogram(wav, sample_rate=sr, n_fft=512, hop_length=160, win_length=400, n_mels=80)
+mfcc = mfcc_from_scratch(wav, sample_rate=sr, n_mfcc=13, n_mels=40, n_fft=512, hop_length=160, win_length=400)
+print(f"Hello shapes -> wav={wav.shape}, STFT={stft.shape}, Log-Mel={log_mel.shape}, MFCC={mfcc.shape}")
+for f in [100, 1000, 4000, 8000]:
+    print(f"f={f:4d} Hz -> HTK={float(hz_to_mel(f, htk=True)):6.1f} mel | Slaney={float(hz_to_mel(f, htk=False)):5.2f} mel")
+```
 
-### Turning FFT Bins Into Mel Channels (Why Area Normalization Matters)
+```output
+Hello shapes -> wav=(11465,), STFT=(257, 72), Log-Mel=(80, 72), MFCC=(13, 72)
+f= 100 Hz -> HTK= 150.5 mel | Slaney= 1.50 mel
+f=1000 Hz -> HTK=1000.0 mel | Slaney=15.00 mel
+f=4000 Hz -> HTK=2146.1 mel | Slaney=35.16 mel
+f=8000 Hz -> HTK=2840.0 mel | Slaney=45.25 mel
+```
 
-To map `257` linear power bins into `M = 80` perceptual Mel bands (the standard input tensor for **Whisper**, **Tacotron 2**, and **HiFi-GAN**), we lay `M` overlapping triangular tent filters centered evenly along the Mel axis, convert their corners back into Hz (narrow crowded triangles down at `200 Hz`, huge wide tents up at `6,000 Hz`), and multiply against frame power $|\mathbf{X}|^2$:
+### 1.6 Full CLI Lab & Common Spectral Frontend Bugs
 
-- **Critical Detail — Slaney Area Normalization (`norm="slaney"`):** Imagine shining flat white noise equally across every Hz. A giant wide filter spanning `1,000 Hz` up at `6 kHz` collects **20× more FFT bins** than a tiny `50 Hz` triangle down at `200 Hz`! Unless each triangle is divided by its Hz width (`2 / (f_upper - f_lower)`), raw Mel spectrograms look artificially tilted bright at treble frequencies.
-- **Log Amplitude (`dB`) Compression:** Finally, applying `10 log10(...)` mimics Chapter 1's loudness perception, compressing huge `10,000:1` power swings between screaming peaks and breathy consonants onto a calm ~`80 dB` dynamic window (`top_db = 80.0`) so neural gradients flow cleanly!
+```bash
+# Run naive DFT vs Radix-2 FFT vs STFT vs Mel/MFCC parity benchmark
+uv run python labs/part_01/chapter_02_spectrogram.py --demo
+```
 
----
+| Failure Mode | Symptom | Root Cause & Exact Fix |
+|---|---|---|
+| **Symmetric window (`sym=True`)** | Subtle amplitude ripple in STFT/ISTFT | Wrap duplicates zero edge; pass `sym=False` / `fftbins=True` |
+| **HTK vs. Slaney mismatch** | Whisper/HiFi-GAN outputs gibberish | Match exact `htk` & `norm="slaney"` config to checkpoint |
+| **`center=True` in streaming** | Illegal lookahead latency | Switch to `center=False` or causal left-padding (**Ch. 9**) |
+| **`n_fft=2048` on speech stops** | Crisp pitch lines, smeared `/p/, /t/` | Use `25 ms` window (`400` samples @ `16 kHz`) |
 
-## 6. Cepstrum, MFCCs, CMVN, and Dynamic ($\Delta / \Delta\Delta$) Features
+<!-- level:intermediate:end -->
 
-### 6.1 The Genius of the Cepstrum: Splitting Source From Filter
+<div class="level-teaser" data-teaser-for="advanced">
+  <span><strong>Want Parseval's proof, COLA vs. NOLA overlap-add, the Cepstrum &amp; orthonormal DCT-II / Furui deltas, and the shift from MFCCs to learned CNN stems?</strong> Open the Advanced path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="advanced">Open Advanced →</button>
+</div>
 
-Recall Chapter 1's physics: vocal fold pitch buzz $e(t)$ passes through vocal tract resonance $h(t)$ (**convolution** in time). In frequency magnitude, convolution simplifies cleanly into **multiplication** ($|X(f)| = |E(f)| \cdot |H(f)|$).
+<!-- level:advanced:start -->
 
-Now apply the crucial trick of **homomorphic signal processing**: taking a **logarithm** transforms multiplication into simple **addition**:
-
-$$\log |X(f)| = \log |E(f)| + \log |H(f)|$$
-
-Look visually at a graph of log spectral magnitude across frequency `0 -> 8,000 Hz` for a voiced vowel `/a/`:
-- The vocal-tract envelope $\log |H(f)|$ rises and falls **gradually** over broad `500–1,000 Hz` hills representing **formants $F_1, F_2, F_3$** (*which phoneme is spoken*).
-- Superimposed directly on top sits a **rapidly rippling sawtooth** $\log |E(f)|$ oscillating tightly every `~125 Hz` (*vocal fold pitch harmonics $k \cdot F_0$*).
-
-Now imagine pretending that log-spectrum curve *itself* is a time waveform and running an inverse Fourier transform on it! Because fast ripples compress near high rates while gentle hills live at slow rates, this "spectrum of a log-spectrum"—cheekily named **Cepstrum** (reversing `"spec"` $\to$ `"ceps"`), measured along **Quefrency** (time/lag, in ms! [Davis & Mermelstein, 1980](https://doi.org/10.1109/TASSP.1980.1163420))—neatly pulls pitch and vocal tract apart:
-- **Low Quefrency (`< 2 ms`):** Smooth vocal-tract formant hills (**phoneme identity**)!
-- **High Quefrency Spike (`2.5–16 ms` at $\tau_0 = 1/F_0$):** Clean isolated peak pinning down the **glottal pitch period** (`real_cepstrum` in [`spectral.py`](../../src/speech_ai/phase1_dsp/spectral.py))!
-
-### 6.2 MFCCs, CMVN, and Dynamic Trajectories ($\Delta, \Delta\Delta$)
-
-Applying an orthonormal **Type-II Discrete Cosine Transform (DCT-II)**—the real-only cousin of Fourier—directly across the `M` log-Mel channels yields **Mel-Frequency Cepstral Coefficients (MFCCs)**:
-
-1. **$c_0$** captures average frame energy/loudness.
-2. **$c_1 \dots c_{12}$** encode the slow smoothed spectral slope and broad formant arches, naturally throwing away high-quefrency pitch jitter so a deep bass voice and high soprano speaking `/a/` map close together!
-3. **Decorrelation Gift:** Because neighboring Mel triangles overlap heavily, raw log-Mel bands are strongly correlated. Orthogonal DCT decorrelates them, letting 1990s statistical recognizers (**GMM-HMMs**) model each dimension cleanly with diagonal covariance matrices!
-4. **CMVN (Cepstral Mean & Variance Normalization):** Subtracting utterance or speaker mean and dividing by standard deviation mathematically cancels out constant microphone bass/treble coloration and steady volume biases!
-5. **Dynamic Velocity & Acceleration ($\Delta$ & $\Delta\Delta$, [Furui, 1986](https://doi.org/10.1109/TASSP.1986.1164788)):** Single static frames cannot tell a consonant gliding upward (`/b/` release) from one gliding downward (`/d/` release). Stacking smoothed local slopes ($\Delta$) and curvatures ($\Delta\Delta$) creates the iconic **`39`-dimensional feature vector** (`13 MFCC + 13 Δ + 13 ΔΔ`) that dominated ASR for thirty years!
+## 2. Advanced Path — Proofs, COLA/NOLA, Cepstrum & Representation Evolution
 
 <details class="quiz-answer">
-<summary>Optional Mathematical Reference — Orthogonal Type-II DCT &amp; Furui Regression Delta Equations</summary>
+<summary>Optional Mathematical Proof — Inverse DFT, Orthogonality &amp; Parseval's Theorem</summary>
 <div class="quiz-answer-body">
-<p>Given $M$ log-Mel bands $S_{\text{dB}}[m, t]$, orthonormal MFCC coefficients are:</p>
-$$c[i, t] = \alpha_i \sum_{m=0}^{M-1} S_{\text{dB}}[m, t]\,\cos\!\left(\frac{\pi i(m + 0.5)}{M}\right), \qquad \alpha_i = \begin{cases} \sqrt{1/M}, & i = 0 \\ \sqrt{2/M}, & i \ge 1 \end{cases}$$
-<p>And Furui's temporal regression slope over context half-width $W$ (typically $W = 2$, i.e., 5 frames) computes:</p>
-$$d_t = \frac{\sum_{w=1}^{W} w\,(c_{t+w} - c_{t-w})}{2 \sum_{w=1}^{W} w^2}$$
+<p>Reconstructing time audio plays back every rotating probe weighted by $X[k]/N$. Distinct probes $m \neq k$ cancel exactly over $N$ samples because roots of unity around the unit circle sum to zero:</p>
+$$\sum_{n=0}^{N-1} e^{i\frac{2\pi (m - k) n}{N}} = \begin{cases} N, & \text{if } m \equiv k \pmod N \\ 0, & \text{otherwise} \end{cases}$$
+<p>By <strong>Parseval's Theorem</strong>, rotating into orthogonal frequency coordinates preserves energy: $\sum |x[n]|^2 = \frac{1}{N} \sum |X[k]|^2$.</p>
 </div>
 </details>
 
-### 6.3 Why Deep Neural Models Switched From MFCCs Back to Log-Mel (and Beyond)
+- **COLA vs. NOLA in `ISTFT` Reconstruction:** Unsquared Hann windows satisfy **COLA** ($\sum_m w[n - mH] = \text{const}$) at `hop = L/2` (`1.0`) and `hop = L/4` (`2.0`). In weighted overlap-add (`istft_from_scratch`, which multiplies by a synthesis window and divides by $\sum_m w^2[n - mH]$), we only need **NOLA** ($\sum_m w^2 > 0$)! On `L = 400`, `Hann²` is perfectly flat at `hop = 100` (`1.500`), varies gently at `hop = 160` (`0.857–1.018`, safely normalized), and drops sharply at `hop = 300` (`0.043–1.000`, `23.3×` ratio — amplifying numerical noise!).
+
+### 2.1 Cepstrum, Orthonormal DCT-II, CMVN & Furui Deltas
+
+In the source–filter model (Ch. 1), vocal buzz multiplies vocal tract resonance in frequency ($|X(f)| = |E(f)| \cdot |H(f)|$). Taking a **logarithm** turns multiplication into addition:
+
+$$\log |X(f)| = \log |E(f)| + \log |H(f)|$$
+
+Running a second transform (inverse FFT or **DCT-II**) on that log spectrum splits slow-varying **formant hills** (low quefrency `< 2 ms`, phoneme shape) from rapid **pitch ripples** (high quefrency `2.5–16 ms`, $\tau_0 = 1/F_0$)—the **Cepstrum** ([Davis & Mermelstein, 1980](https://doi.org/10.1109/TASSP.1980.1163420))!
+- **CMVN** subtracts utterance/speaker mean and divides by std, canceling constant mic EQ tilt & volume shifts.
+- **Stacking `13 MFCC + 13 Δ + 13 ΔΔ = 39` dims** ([Furui, 1986](https://doi.org/10.1109/TASSP.1986.1164788)) gave diagonal-covariance **GMM-HMMs** decorrelated dynamic trajectories for three decades.
+
+<details class="quiz-answer">
+<summary>Optional Mathematical Reference — Orthonormal Type-II DCT &amp; Furui Regression Deltas</summary>
+<div class="quiz-answer-body">
+<p>Given $M$ log-Mel bands $S_{\text{dB}}[m, t]$, orthonormal MFCC coefficients are:</p>
+$$c[i, t] = \alpha_i \sum_{m=0}^{M-1} S_{\text{dB}}[m, t]\,\cos\!\left(\frac{\pi i(m + 0.5)}{M}\right), \qquad \alpha_i = \begin{cases} \sqrt{1/M}, & i = 0 \\ \sqrt{2/M}, & i \ge 1 \end{cases}$$
+<p>Furui's temporal regression slope over context half-width $W$ (typically $W = 2$, 5 frames) computes:</p>
+$$d_t = \frac{\sum_{w=1}^{W} w\,(c_{t+w} - c_{t-w})}{2 \sum_{w=1}^{W} w^2}$$
+</div>
+</details>
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 156" role="img" aria-labelledby="fig-ch2-evo-title fig-ch2-evo-desc" xmlns="http://www.w3.org/2000/svg">
@@ -277,76 +287,91 @@ $$d_t = \frac{\sum_{w=1}^{W} w\,(c_{t+w} - c_{t-w})}{2 \sum_{w=1}^{W} w^2}$$
   <text class="ef-body" x="684" y="90" text-anchor="middle">Discovers task representations</text>
   <text class="ef-body" x="684" y="108" text-anchor="middle">directly from 16/24 kHz audio</text>
 </svg>
-<figcaption><strong>Figure 2.2 — From Hand-Crafted MFCCs to Learned Frontends:</strong> Removing the DCT bottleneck let deep encoders exploit fine localized structure in log-Mel spectrograms—and self-supervised architectures can skip hand-tuned STFT filters altogether.</figcaption>
+<figcaption><strong>Figure 2.3 — From Hand-Crafted MFCCs to Learned Frontends:</strong> Deep neural encoders handle correlated Mel channels easily and exploit localized harmonic cues lost under DCT—while SSL models (Ch. 6) replace STFT entirely with learned 1D convolutions.</figcaption>
 </figure>
 
-Understanding *why* the field migrated back from 13 MFCCs to 80 log-Mels captures a deep representation lesson: DCT throws away localized harmonic details and forces global linear bases across frequency. Deep CNNs, Conformers, and HiFi-GAN vocoders want **localized spectral structure** intact (`80`- or `128`-channel log-Mels) so convolutions and self-attention heads can learn precisely which formant edges or harmonic bands matter! Meanwhile, MFCCs and cepstra remain unbeatable for lightweight speaker tracking, classical baselines, and interpreting acoustic separation.
+<!-- level:advanced:end -->
 
 ---
 
-## 7. Common Spectral Frontend Traps
+## 3. Real-World Applications & Where This Connects Next
 
-1. **Symmetric vs. Periodic Window Drift:** Calling `scipy.signal.windows.hann(N, sym=True)` instead of `scipy.signal.windows.hann(N, sym=False)` (or `scipy.signal.get_window("hann", N, fftbins=True)`) introduces subtle boundary gain ripples across `STFT -> ISTFT`.
-2. **Silent `htk=True` vs `htk=False` Mismatch:** Passing HTK-Mel spectrograms into a checkpoint trained on `Slaney` Mel filterbanks (or forgetting `norm="slaney"`) misaligns every frequency channel above `1,000 Hz`, shattering Whisper/HiFi-GAN quality!
-3. **`center=True` Breaking Streaming Latency:** Standard offline `librosa.stft` pads `n_fft // 2` zeros symmetrically on the left and right (`center=True`), meaning frame `t = 0` secretly peeks `16 ms` into future samples—illegal for live microphone streaming (Chapter 9), which must switch to `center=False` or causal left-padding.
-4. **Giant `n_fft=2048` on Phoneme Boundaries:** Choosing wide `128 ms` frames looks gorgeously sharp on musical chords while smearing tiny `20 ms` stop releases (`/p/, /t/, /k/`) cleanly out of existence!
-
----
-
-## 8. Code Walkthrough & Lab Execution
-
-Inspect [`src/speech_ai/phase1_dsp/spectral.py`](../../src/speech_ai/phase1_dsp/spectral.py) to follow raw from-scratch Python implementations—naive DFT, Cooley–Tukey Radix-2 FFT, COLA STFT/ISTFT, HTK/Slaney Mel matrices, real cepstrum, Type-II DCT MFCCs, and Furui deltas—each parity-tested to `< 1e-4` error against `numpy` and `librosa`:
-
-```bash
-# Run Chapter 2 spectrogram analyser & parity benchmark
-uv run python labs/part_01/chapter_02_spectrogram.py --demo
-
-# Inspect your own WAV recording with custom FFT / Mel dimensions
-uv run python labs/part_01/chapter_02_spectrogram.py --audio path/to/speech.wav --n-fft 512 --n-mels 80
-```
-
----
-
-## 9. Guided Exercises (Concept → Analysis → Code)
-
-1. **Where Mel Scales Diverge:** Call `hz_to_mel([100, 500, 1000, 4000, 8000])` with `htk=True` vs. `htk=False`. Compare their normalized spacing below `1,000 Hz` (dividing each curve by its peak or `1,000 Hz` value), and explain why HTK and Slaney share similar *normalized* spacing below `1 kHz` despite having different raw unit scales (`0–1000` vs. `0–15` Mels at `1,000 Hz`), then diverge in logarithmic curvature above `1 kHz`.
-2. **Seeing Time–Frequency Uncertainty Live:** Feed a sweeping `200 -> 7,000 Hz` chirp through `stft_from_scratch` with `(n_fft=256, hop=64)` vs. `(n_fft=1024, hop=256)`. Inspect the rendered spectrograms in [Notebook 1 Visual Labs](../../notebooks/01_audio_signal_foundations.ipynb) and state plainly which setting smears time vs. frequency.
-3. **Extracting Glottal Pitch via Cepstrum:** Run `real_cepstrum` on a `120 Hz` synthetic vowel `/a/`. Locate the sharp high-quefrency spike near `133` samples (`16000 / 120`) and trace intuitively why the first `~20` bins hold vocal-tract vowel identity while `q=133` holds voice pitch.
+<div class="use-case-grid">
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">ASR Frontends (Ch. 4–5, 9)</div>
+    <strong>80 / 128-Bin Log-Mel Input</strong>
+    Whisper, Conformers, and RNN-T ingest <code>10 ms</code> log-Mel frames; exact Mel config parity decides accuracy.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">SSL Encoders (Ch. 6)</div>
+    <strong>Beyond Fixed STFT Filters</strong>
+    Wav2Vec 2.0 and HuBERT learn their own filterbanks directly from raw <code>16 kHz</code> waveforms via 7 Conv1d layers.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">TTS Vocoders (Ch. 11–13)</div>
+    <strong>Turning Log-Mel Back to Sound</strong>
+    Acoustic models predict Mel spectrograms that HiFi-GAN and Vocos invert back into crisp waveforms!
+  </div>
+</div>
 
 ---
 
-## 10. Self-Check Quiz (10 Conceptual & Applied Questions)
+## 4. Key Terms Glossary
+
+<dl class="glossary-grid">
+  <div class="glossary-card"><dt>FFT / <code>rfft</code></dt><dd>Fast algorithm computing frequencies; <code>rfft</code> keeps only <code>N/2 + 1</code> unique bins for real audio.</dd></div>
+  <div class="glossary-card"><dt>Spectral Leakage</dt><dd>Fake frequency ripples caused by sharp frame edges; tamed by Hann/Hamming tapering.</dd></div>
+  <div class="glossary-card"><dt>STFT (Window vs. Hop)</dt><dd><code>win_length</code> controls time–freq blur; <code>hop_length</code> controls how far the window slides per frame.</dd></div>
+  <div class="glossary-card"><dt>Mel Filterbank</dt><dd>Triangular bands spaced by human ear perception (linear below 1 kHz in Slaney, log above).</dd></div>
+  <div class="glossary-card"><dt>Cepstrum &amp; Quefrency</dt><dd>Transform of a log-spectrum, splitting slow vowel formants from fast pitch harmonics.</dd></div>
+  <div class="glossary-card"><dt>CMVN &amp; Deltas</dt><dd>Mean/variance normalization cancels mic EQ; <code>Δ</code> and <code>ΔΔ</code> add velocity and acceleration.</dd></div>
+</dl>
+
+---
+
+## 5. Guided Exercises (Beginner · Intermediate · Advanced)
+
+1. <span class="tier-badge tier-beginner">Beginner</span> **Read the 5-Stage Picture:** Using Figure 2.1 above and the interactive Mel slider below, describe in 2 sentences what changes between a linear-Hz STFT and a Log-Mel spectrogram.
+2. <span class="tier-badge tier-intermediate">Intermediate</span> **Where Mel Scales Diverge:** Call `hz_to_mel([100, 500, 1000, 4000, 8000])` with `htk=True` vs. `htk=False`, normalize each by its `1,000 Hz` value, and explain why both share similar *normalized* spacing below `1 kHz` despite different raw scales (`0–1000` vs. `0–15`).
+3. <span class="tier-badge tier-intermediate">Intermediate</span> **Window vs. Hop Experiment:** Run `stft_from_scratch` on a `200 → 7,000 Hz` chirp with `(n_fft=256, hop=64)` vs. `(n_fft=1024, hop=256)` and state which smears time vs. frequency.
+4. <span class="tier-badge tier-advanced">Advanced</span> **Pitch From Cepstrum:** Call `real_cepstrum` on a `120 Hz` vowel `/a/` and confirm the pitch spike appears near `q* = 133` samples (`16000 / 120`).
+
+---
+
+## 6. Self-Check Quiz (10 Conceptual & Applied Questions)
 
 1. **Q:** Why does a `cosine`-only frequency probe completely miss a true `500 Hz` sine wave, and how does complex notation fix it?  
-   **A:** A cosine and sine are `90°` orthogonal, so their dot product averages cleanly to zero. Combining both as Real (`cos`) and Imaginary (`sin`) coordinates measures 2-D vector magnitude `sqrt(Re^2 + Im^2)`, making detection completely invariant to phase shift.
+   **A:** Cosine and sine are `90°` orthogonal, so their dot product averages to zero. Combining both as Real (`cos`) and Imaginary (`sin`) coordinates measures vector magnitude `sqrt(Re^2 + Im^2)`, making detection completely phase-invariant.
 2. **Q:** Why does `np.fft.rfft` output only `N/2 + 1` bins instead of `N` on real microphone recordings?  
-   **A:** For real waveforms, upper frequency bins above Nyquist carry redundant complex-conjugate mirrors (`X[N - k] = X*[k]`) of the positive spectrum, carrying zero extra information.
+   **A:** For real waveforms, upper frequency bins above Nyquist are redundant complex-conjugate mirrors (`X[N - k] = X*[k]`) of positive frequencies.
 3. **Q:** Why do sharp rectangular cuts leak energy across all FFT bins (`-13 dB` sidelobes) even when only one tone is present?  
-   **A:** Abrupt start/stop jumps create artificial cliff discontinuities when the frame wraps around itself, requiring broad high-frequency ripples across neighboring bins to represent those edges unless softened by a tapered Hann/Hamming window.
+   **A:** Abrupt start/stop jumps create artificial cliff discontinuities when the frame wraps around itself, forcing broad ripples across neighboring bins unless tapered by a Hann/Hamming window.
 4. **Q:** If you zero-pad a `25 ms` voice clip out to `2,048` samples, can you suddenly separate two steady hums spaced `10 Hz` apart?  
-   **A:** No. Zero-padding only draws interpolated points along the *already blurred* continuous spectrum; physically resolving closer tones requires a longer *non-zero* recording window.
+   **A:** No. Zero-padding only draws interpolated points along the already-blurred continuous spectrum; resolving closer tones requires a longer *non-zero* recording window.
 5. **Q:** Contrast what a **wideband** (`6 ms` window) vs. **narrowband** (`50 ms` window) spectrogram reveals on human speech.  
-   **A:** Wideband pins down rapid plosive bursts and individual glottal pulse lines while merging pitch harmonics into broad formant hills; narrowband resolves individual musical harmonics (`k · F0`) sharply while blurring rapid consonant boundaries.
+   **A:** Wideband pins down rapid plosive bursts and glottal pulses while blending harmonics into broad formant hills; narrowband resolves individual musical harmonics (`k · F0`) while blurring rapid consonant boundaries.
 6. **Q:** Why does Slaney normalization scale each triangular Mel filter inversely by its Hertz width?  
-   **A:** Higher Mel triangles span dramatically wider Hz bands than low triangles; without dividing by filter width, wide high-frequency triangles collect disproportionately more noise/energy per channel against white noise.
+   **A:** Higher Mel triangles span much wider Hz bands than low ones; without dividing by filter width, wide high-frequency triangles collect disproportionately more noise/energy per channel.
 7. **Q:** Explain physically how taking a logarithm + cosine/Fourier transform (Cepstrum) untangles pitch from vowel formants.  
-   **A:** Logging turns Source × Filter multiplication into Source + Filter addition; in that log spectrum, formants oscillate slowly while pitch harmonics ripple rapidly, so a second frequency transform isolates formants at low quefrency and pitch at high quefrency.
+   **A:** Logging turns Source × Filter multiplication into Source + Filter addition; in log space formants vary slowly while pitch harmonics ripple fast, so a second transform separates them into low vs. high quefrency.
 8. **Q:** What microphone nuisance does speaker/utterance CMVN eliminate cleanly before ASR inference?  
-   **A:** Constant linear channel coloration (microphone bass boost, telephone EQ roll-off) appears as an additive offset in log-Mel/cepstral space, which mean-subtraction cancels cleanly alongside loudness variance!
+   **A:** Constant linear channel coloration (bass boost, phone EQ roll-off) appears as an additive offset in log-Mel/cepstral space, which mean-subtraction cancels alongside loudness variance.
 9. **Q:** Why did classic GMM-HMM systems stack `13 MFCC + 13 Δ + 13 ΔΔ` instead of `80` log-Mel bands, whereas Whisper uses `80` log-Mels directly?  
-   **A:** Diagonal-covariance GMMs struggled with strongly correlated Mel triangles, so DCT decorrelated them and `Δ/ΔΔ` injected temporal slopes; deep neural encoders handle correlated channels effortlessly and preserve spatial harmonic nuances lost by DCT truncation.
+   **A:** Diagonal-covariance GMMs struggled with correlated Mel triangles, so DCT decorrelated them and `Δ/ΔΔ` added temporal slopes; deep neural encoders handle correlated channels easily and preserve localized harmonic cues lost by DCT.
 10. **Q:** What happens if an STFT/ISTFT enhancer uses `hop = 0.75 * L` with a Hann window?  
-    **A:** It violates Constant Overlap-Add (COLA): adjacent Hann fades leave deep periodic dips between hops, introducing audible trembling amplitude modulation on reconstruction.
+    **A:** It nearly violates overlap-add coverage (`Hann²` dips from `1.000` down to `0.043`, a `23×` swing), injecting trembling amplitude modulation or amplifying numerical noise during reconstruction.
 
 ---
 
-## 11. Verified Primary Sources
+> **Chapter Summary & Key Takeaways:**
+> - **Same audio, richer view:** FFT shows *what* frequencies exist; STFT tracks *when* they occur; Log-Mel matches *human hearing*; MFCC summarizes *vocal-tract shape*.
+> - **Respect window conventions:** Always use `periodic=True` (`sym=False`) for FFTs, keep `win_length` distinct from `hop_length`, and never mix HTK and Slaney Mel scales.
+> - **Next step:** In **Chapter 3**, we step out of the quiet studio into noisy rooms, traffic, and echoes—cleaning speech with **filters, Wiener denoising, hangover VAD, resampling, and SpecAugment**!
 
-- [Mathematics of the Discrete Fourier Transform (Julius O. Smith III)](https://www.dsprelated.com/freebooks/mdft/) — Complex phasors, orthogonality, Parseval's theorem, and DFT (`jos-mdft`)
-- [Spectral Audio Signal Processing (Julius O. Smith III)](https://www.dsprelated.com/freebooks/sasp/) — Window leakage, zero-padding, STFT, and COLA overlap-add (`jos-sasp`)
-- [An algorithm for the machine calculation of complex Fourier series (Cooley & Tukey, 1965)](https://doi.org/10.1090/S0025-5718-1965-0178586-1) — Radix-2 Fast Fourier Transform (`cooley-tukey-1965`)
-- [On the use of windows for harmonic analysis with the DFT (Harris, 1978)](https://doi.org/10.1109/PROC.1978.10837) — Window sidelobe suppression vs. main-lobe width (`harris-1978`)
-- [A Scale for the Measurement of the Psychological Magnitude Pitch (Stevens, Volkmann, & Newman, 1937)](https://doi.org/10.1121/1.1915893) — Origins of the Mel psychoacoustic pitch scale (`stevens-volkmann-1937`)
-- [Comparison of parametric representations for monosyllabic word recognition (Davis & Mermelstein, 1980)](https://doi.org/10.1109/TASSP.1980.1163420) — Definitive MFCC formulation (`davis-mermelstein-1980`)
-- [Speaker-independent isolated word recognition using dynamic features (Furui, 1986)](https://doi.org/10.1109/TASSP.1986.1164788) — $\Delta$ and $\Delta\Delta$ dynamic trajectories (`furui-1986`)
-- [librosa Documentation](https://librosa.org/doc/main/) & [SciPy FFT Documentation](https://docs.scipy.org/doc/scipy/reference/fft.html) (`librosa-docs`, `scipy-fft-docs`)
+## 7. Further Reading & Verified Research Sources
+
+**Accessible Tutorials & Docs (Beginner–Intermediate):**
+- [librosa Documentation](https://librosa.org/doc/main/) (`librosa-docs`) · [SciPy FFT Documentation](https://docs.scipy.org/doc/scipy/reference/fft.html) (`scipy-fft-docs`) · [Mathematics of the Discrete Fourier Transform (Julius O. Smith III)](https://www.dsprelated.com/freebooks/mdft/) (`jos-mdft`)
+
+**Authoritative Books & Primary Papers (Advanced):**
+- [Spectral Audio Signal Processing (Julius O. Smith III)](https://www.dsprelated.com/freebooks/sasp/) (`jos-sasp`) · [Cooley & Tukey (1965)](https://doi.org/10.1090/S0025-5718-1965-0178586-1) (`cooley-tukey-1965`) · [Harris (1978)](https://doi.org/10.1109/PROC.1978.10837) (`harris-1978`) · [Stevens, Volkmann, & Newman (1937)](https://doi.org/10.1121/1.1915893) (`stevens-volkmann-1937`) · [Davis & Mermelstein (1980)](https://doi.org/10.1109/TASSP.1980.1163420) (`davis-mermelstein-1980`) · [Furui (1986)](https://doi.org/10.1109/TASSP.1986.1164788) (`furui-1986`)

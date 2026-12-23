@@ -18,9 +18,9 @@ This page separates **two different things** so they are never confused:
 
 | Ch. | Editorial Status | Topics | Chapter | Code & Lab | Tests |
 |---:|---|---|---|---|---|
-| **1** | Legacy Edition | Sampling, amplitude, frequency, PCM, $\mu$-law, waveforms | [Chapter 1](chapters/chapter_01_waveforms.md) | `phase1_dsp/waveforms.py` · `labs/part_01/chapter_01_waveforms.py` | `test_phase1_dsp.py` |
-| **2** | Legacy Edition | Fourier transform, STFT, windows, FFT, Mel scale, MFCC | [Chapter 2](chapters/chapter_02_spectral_mel_mfcc.md) | `phase1_dsp/spectral.py` · `labs/part_01/chapter_02_spectrogram.py` | `test_phase1_dsp.py` |
-| **3** | Legacy Edition | Filtering, noise, VAD, resampling, segmentation, augmentation | [Chapter 3](chapters/chapter_03_preprocessing_vad_aug.md) | `phase1_dsp/pipeline.py` · `labs/part_01/chapter_03_pipeline.py` | `test_phase1_dsp.py` |
+| **1** | **3-Level Edition** | Sampling, PCM, real `"Hello"` 3-way audio demo & digitization SVG | [Chapter 1](chapters/chapter_01_waveforms.md) | `phase1_dsp/waveforms.py` · `labs/part_01/chapter_01_waveforms.py` | `test_phase1_dsp.py` |
+| **2** | **3-Level Edition** | Fourier/FFT, STFT, 5-stage `"Hello"` SVG, Mel scale & MFCC | [Chapter 2](chapters/chapter_02_spectral_mel_mfcc.md) | `phase1_dsp/spectral.py` · `labs/part_01/chapter_02_spectrogram.py` | `test_phase1_dsp.py` |
+| **3** | **3-Level Edition** | SOS filters SVG, 4-way Wiener/reverb audio, hangover VAD & SpecAugment | [Chapter 3](chapters/chapter_03_preprocessing_vad_aug.md) | `phase1_dsp/pipeline.py` · `labs/part_01/chapter_03_pipeline.py` | `test_phase1_dsp.py` |
 
 ## Part II — Automatic Speech Recognition (ASR)
 

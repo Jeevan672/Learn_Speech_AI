@@ -333,6 +333,38 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert "factorization assumption" in ch21_soup.get_text().lower()
     assert "dur_logits[..., 1:]" in ch21_soup.get_text()
 
+    # Verify Phase 3 3-level chapters (Ch 1, 2, 3) + real audio/SVG assets
+    for n in [1, 2, 3]:
+        cn = BeautifulSoup((out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8"), "html.parser")
+        assert len(cn.select(".level-journey-banner")) == 1, f"Chapter {n} missing 3-level journey banner"
+        assert len(cn.select('section[data-min-level="intermediate"]')) == 1, f"Chapter {n} missing intermediate section"
+        assert len(cn.select('section[data-min-level="advanced"]')) == 1, f"Chapter {n} missing advanced section"
+        assert len(cn.select(".story-card")) >= 1, f"Chapter {n} missing story card"
+        assert len(cn.select(".why-card")) >= 1, f"Chapter {n} missing why card"
+        assert len(cn.select(".analogy-card")) >= 1, f"Chapter {n} missing analogy card"
+        assert len(cn.select(".summary-card")) >= 1, f"Chapter {n} missing summary card"
+        assert len(cn.select(".glossary-card")) >= 6, f"Chapter {n} missing glossary cards"
+        assert len(cn.select(".code-fold")) >= 1, f"Chapter {n} missing collapsible inline Python"
+        assert len(cn.select(".code-output-wrap")) >= 1, f"Chapter {n} missing Expected Output"
+        assert len(cn.select(".term-tip[data-def]")) >= 4, f"Chapter {n} missing glossary tooltips"
+        assert len(cn.select(".quiz-item")) == 10, f"Chapter {n} expected 10 quiz items"
+        assert not any(0x0B80 <= ord(ch) <= 0x0BFF for ch in str(cn)), f"Unexpected Tamil codepoint in Ch {n}"
+        for fc in cn.select("figcaption"):
+            assert "`" not in fc.get_text(), f"Raw backtick in Ch. {n} figcaption: {fc.get_text()}"
+    for rel_asset in [
+        "assets/audio/ch01_hello_16k.wav",
+        "assets/audio/ch01_hello_clipped.wav",
+        "assets/audio/ch01_hello_8bit.wav",
+        "assets/audio/ch03_clean_speech.wav",
+        "assets/audio/ch03_noisy_speech.wav",
+        "assets/audio/ch03_wiener_speech.wav",
+        "assets/audio/ch03_reverb_speech.wav",
+        "assets/images/ch01_digitization_walkthrough.svg",
+        "assets/images/ch02_hello_5stage_pipeline.svg",
+        "assets/images/ch03_filter_responses.svg",
+    ]:
+        assert (out_dir / rel_asset).is_file(), f"Missing Phase 3 asset: {rel_asset}"
+
     # Verify Phase 2 3-level chapters (Ch 7, 8, 10, 11, 12, 15) + new audio/SVG assets
     for n in [7, 8, 10, 11, 12, 15]:
         cn = BeautifulSoup((out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8"), "html.parser")
