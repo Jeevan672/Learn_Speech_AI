@@ -1,87 +1,40 @@
 # Chapter 14 — Modern Generative TTS: Neural Audio Codecs, VALL-E & Flow Matching
 
-> **Chapter Goal:** Explore the two modern revolutions driving zero-shot voice AI—**Discrete Neural Codec Language Models** (**SoundStream / EnCodec RVQ** $\to$ **VALL-E**) and **Optimal-Transport Conditional Flow Matching** (**Matcha-TTS / F5-TTS / IndicF5**)—implementing RVQ bitrates, straight-through gradients, AR+NAR codec prediction, and fast ODE velocity integration from scratch (`labs/part_03/chapter_14_modern_tts.py`).  
-> **Code Module:** [`src/speech_ai/phase3_tts/modern_tts.py`](../../src/speech_ai/phase3_tts/modern_tts.py)  
-> **Interactive Notebook:** [`notebooks/03_tts_text_to_speech.ipynb`](../../notebooks/03_tts_text_to_speech.ipynb)
+> **Chapter Goal:** Understand the two modern ideas powering today's most expressive voice generators — **Residual Vector Quantization (<abbr class="term-tip" tabindex="0" data-term="RVQ" data-def="Residual Vector Quantization — compresses sound in layers: Codebook 1 stores the rough shape, and each next codebook quantizes only the leftover error.">RVQ</abbr>) codecs** (*turning audio into LLM-friendly tokens*) and **Optimal-Transport Flow Matching** (*steering static noise into speech along a straight line*) — and test both interactively and in PyTorch!  
+> **Code Module:** [`src/speech_ai/phase3_tts/modern_tts.py`](../../src/speech_ai/phase3_tts/modern_tts.py) · **CLI Lab:** [`labs/part_03/chapter_14_modern_tts.py`](../../labs/part_03/chapter_14_modern_tts.py) · **Notebook:** [`notebooks/03_tts_text_to_speech.ipynb`](../../notebooks/03_tts_text_to_speech.ipynb)
 
 ---
 
 ## Learning Objectives
 
-By the end of Chapter 14, you will understand—conceptually and in PyTorch code—why TTS converged onto LLM-style tokens and Continuous Flow ODEs:
+By the end of Chapter 14, you will be able to:
 
-1. Why single-codebook Vector Quantization fails audio fidelity, and how **Residual Vector Quantization (RVQ)** inside **SoundStream** ([Zeghidour et al., 2021](https://arxiv.org/abs/2107.03312)) and **EnCodec** ([Défossez et al., 2022](https://arxiv.org/abs/2210.13438)) compresses speech hierarchically via $R = f_{\text{frame}} N_q \log_2 V$ bps.
-2. How the **Straight-Through Estimator (STE)** passes clean gradients past non-differentiable `argmin` codebook lookups.
-3. How **VALL-E** ([Wang et al., 2023](https://arxiv.org/abs/2301.02111)) splits RVQ synthesis into **Autoregressive (AR) Stage-0 prosody** + **Non-Autoregressive (NAR) acoustic detail**.
-4. Why **Conditional Flow Matching** ([Lipman et al., 2022](https://arxiv.org/abs/2210.02747)) straightens probability paths so **Matcha-TTS** ([Mehta et al., 2023](https://arxiv.org/abs/2309.03199)) and **F5-TTS / IndicF5** ([Chen et al., 2024](https://arxiv.org/abs/2410.06885); [AI4Bharat IndicF5](https://github.com/AI4Bharat/IndicF5)) synthesize speech in **`4–16` ODE evaluations**—with final naturalness depending jointly on architecture, solver choice, training data, and step count!
+1. **Beginner:** Explain in plain English why text-style language models need discrete audio tokens (**RVQ**), how **VALL-E** writes rough timing first then fills detail, and why **Flow Matching** walks straight instead of zigzagging like diffusion.
+2. **Intermediate:** Trace **3-stage RVQ residual peeling**, compute codec bitrates (`R = f_frame · N_q · log2(V)`), run `ResidualVectorQuantizer` and `ConditionalFlowMatcher` in Python, and recognize real generative failure modes.
+3. **Advanced:** Derive the **Straight-Through Estimator**, compute **2-step Euler vs. Midpoint ODE errors** (`50%` vs. `0%`), and understand OT-CFM's conditional velocity equivalence.
+
+---
+
+> **A Real-World Moment:**
+> ChatGPT-style models excel at generating text because text is a tidy list of discrete words. **Sound is completely different:** a crisp 24 kHz voice recording contains **`24,000` smooth numbers per second**! And earlier diffusion generators needed **`50–1,000` slow denoising passes** just to turn static noise into one clean sentence.
+
+> **Why This Problem Matters:**
+> Modern voice cloning, audiobook engines, and multilingual Indic generators (like **AI4Bharat IndicF5**) needed two breakthroughs: **(1)** compress continuous sound into compact **discrete "audio words"** that LLMs can handle cleanly, and **(2)** replace slow zigzagging diffusion with **fast straight-line flow synthesis**.
 
 > **In Plain English (No Math Needed):**
-> Modern voice generators don't have to predict smooth waveforms directly — they borrow **two big ideas** from text LLMs and image generators:
-> - **Audio Codecs (RVQ) + VALL-E:** Compress sound into stacked stacks of discrete "audio words" — layer 1 captures the rough shape, and each extra layer fills in finer texture and crispness (like sketching outlines first, then shading).
-> - **Flow Matching (OT-CFM):** Start from pure static noise and smoothly steer it along a **straight path** into clear speech in just a handful of steps — think of walking straight across a field instead of zigzagging through a maze!
+> - **RVQ Codecs (`SoundStream / EnCodec`):** Instead of memorizing every possible sound inside one impossibly huge table, split sound into stacked layers — Layer 1 grabs the rough voice & words, and each next layer fills in the leftover gap!
+> - **VALL-E:** Uses a slow step-by-step model *only* for Layer 1 (which controls pauses and rhythm), then fills Layers 2–8 **all at once in parallel**!
+> - **Flow Matching (`Matcha-TTS / F5-TTS / IndicF5`):** Starts from pure TV-static noise and glides smoothly along a **straight path** to clean speech in a small number of steps *(actual quality depends jointly on model size, training data, solver, and step count — not step count alone!)*.
 
----
-
-## 1. Discrete Audio Tokenization: Why Residual Vector Quantization (RVQ)?
-
-Suppose you want GPT/Llama-style Transformers to generate speech just like text tokens. Raw `24 kHz` waveforms hold `24,000` continuous samples/sec—far too long and continuous for cross-entropy language modeling!
-
-If you quantize latent encoder vectors using a **single flat codebook** of size `V = 1024`, it only provides `10 bits/frame` (`750 bps` at `75 Hz`)—sounding muffled and robotic! Scaling a single flat codebook to `24 kbps` would require an impossible **$2^{320}$ codebook entries**!
-
-**SoundStream** and **EnCodec** solve quantization exponentially via **cascaded Residual Vector Quantization (`ResidualVectorQuantizer` in [`modern_tts.py`](../../src/speech_ai/phase3_tts/modern_tts.py))**:
-1. Codebook #1 quantizes coarse semantics, phoneme identity, and speaker timbre ($e^{(0)}$).
-2. Subtract that coarse approximation: compute leftover **residual** $r^{(1)} = z - e^{(0)}$.
-3. Codebook #2 quantizes $r^{(1)}$ (`coarse pitch/harmonics`), leaving smaller residual $r^{(2)}$, continuing across $N_q = 4..8$ compact codebooks (`1024` entries each)!
-
-Exact audio bitrate scales multiplicatively with zero exponential table blowup:
-
-$$R = f_{\text{frame}} \cdot N_q \cdot \log_2(V)\;\text{bps}$$
-
-Check our math in [`ResidualVectorQuantizer.bitrate_bps`](../../src/speech_ai/phase3_tts/modern_tts.py): `75 Hz × 4 quantizers × 5 bits (V=32) = 1,500 bps` (and full `24 kHz` EnCodec with `75 Hz × 8 × 10 bits = 6,000 bps`!).
-
-### 1.1 Backpropagating Across Discrete Lookups (Straight-Through Estimator)
-Codebook selection uses `argmin`—whose gradient is zero almost everywhere! Two simple lines train the encoder and codebooks cleanly anyway:
-- **Forward:** Use exact discrete codebook sum $z_q = z + (q_{\text{sum}} - z).\operatorname{detach}()$, passing true discrete values forward while making the backward Jacobian identity ($\frac{\partial z_q}{\partial z} = I$)!
-- **Commitment Loss:** Add $\beta \| r^{(q)} - \operatorname{sg}(e^{(q)}) \|_2^2$ so encoder latents stay tightly anchored near chosen codebook centroids rather than drifting arbitrarily!
-
-### 1.2 Worked Numerical Trace: 3-Stage RVQ Vector Subtraction
-Quantize 2D latent vector $z = [1.4, -0.8]$ across three compact codebooks:  
-$\text{CB}_1 = [[1.0, -1.0],\,[0.0, 0.0],\,[-1.0, 1.0]]$,  
-$\text{CB}_2 = [[0.3, 0.2],\,[0.5, 0.0],\,[-0.3, -0.2]]$,  
-$\text{CB}_3 = [[0.1, 0.0],\,[0.0, 0.1],\,[-0.1, 0.0]]$:
-
-| Stage $q$ | Input Residual $r^{(q-1)}$ | Squared Distances $\lVert r - c_k \rVert_2^2$ | Nearest Entry $e^{(q)}$ | Leftover Residual $r^{(q)} = r^{(q-1)} - e^{(q)}$ |
-|---|---|---|---|---|
-| **Stage 1** | `[1.4, -0.8]` | `[0.20, 2.60, 9.00]` | `idx 0: [1.0, -1.0]` | `[0.4, 0.2]` (`commitment 0.25 × 0.20 = 0.05`) |
-| **Stage 2** | `[0.4, 0.2]` | `[0.01, 0.05, 0.65]` | `idx 0: [0.3, 0.2]` | `[0.1, 0.0]` |
-| **Stage 3** | `[0.1, 0.0]` | `[0.00, 0.02, 0.04]` | `idx 0: [0.1, 0.0]` | `[0.0, 0.0]` ($\hat{z}_q = e^{(1)} + e^{(2)} + e^{(3)} = [1.4, -0.8]$!) |
-
-At full `24 kHz` EnCodec scale ($f_{\text{frame}} = 75\text{ Hz}$, $N_q = 8$, $V = 1024 \implies \log_2 V = 10$), bitrate is cleanly $75 \times 8 \times 10 = \mathbf{6{,}000\text{ bps}}$ (`6.0 kbps`).
-
----
-
-## 2. Two Modern Synthesis Paradigms: Codec LMs vs. Flow Matching
-
-### 2.1 VALL-E: Autoregressive Stage-0 + Non-Autoregressive Residual Refinement
-Inspect [`CodecLanguageModel`](../../src/speech_ai/phase3_tts/modern_tts.py): running an autoregressive GPT decoder across `8 × T` RVQ tokens sequentially would crawl! **VALL-E** ([Wang et al., 2023](https://arxiv.org/abs/2301.02111)) exploits RVQ's coarse-to-fine hierarchy brilliantly:
-- **Stage 1 (Autoregressive AR Decoder):** Generates **only Codebook `q = 0`**, conditioned on `[text_tokens; 3-second_voice_prompt_codes]`. Because `q = 0` determines variable speech duration, breath pauses, intonation, and speaking rhythm, AR modeling shines!
-- **Stage 2 (Parallel NAR Decoder):** Given full text + generated `q = 0..k-1` tokens, predicts **all `T` frames of Stage `k = 1..7` in parallel**, rapidly filling crisp vocal timbre and air shimmer!
-
-### 2.2 Conditional Flow Matching: Straight Paths Beat Curved Diffusion
-Meanwhile, **Diffusion TTS** models suffered `50–1,000` slow iterative denoising steps walking noisy curved trajectories! In 2022, [Lipman et al. (2022)](https://arxiv.org/abs/2210.02747) introduced **Optimal-Transport Conditional Flow Matching (OT-CFM)**, powering **Matcha-TTS** ([Mehta et al., 2023](https://arxiv.org/abs/2309.03199)) and **F5-TTS** ([Chen et al., 2024](https://arxiv.org/abs/2410.06885); adapted to Indian languages in **AI4Bharat IndicF5**):
-
-Draw a **dead-straight interpolation line** between Gaussian noise $x_0 \sim \mathcal{N}(0, I)$ ($t = 0$) and real Mel frame $x_1$ ($t = 1$):
-
-$$x_t = \bigl(1 - (1 - \sigma_{\min}) t\bigr) x_0 + t\, x_1, \qquad u_t = \frac{dx_t}{dt} = x_1 - (1 - \sigma_{\min}) x_0$$
-
-Notice why `ConditionalFlowMatcher` in [`modern_tts.py`](../../src/speech_ai/phase3_tts/modern_tts.py) trains cleanly and samples blazingly fast:
-- **Training (`compute_loss`):** Simply sample random $t \sim \text{Uniform}(0, 1)$, blend `x_t`, and train a neural vector field $v_\theta(x_t, t \mid \text{text/prompt})$ via **pure MSE** toward constant velocity $u_t$! No SDE variance schedules needed!
-- **Inference (`sample_ode`):** Because learned Optimal-Transport flows trace near-straight lines in Mel space, Midpoint/Euler ODE integration reaches clean, high-fidelity spectrograms in just **`4–16` steps** (`10×` faster than 100-step DDPM!).
+> **Everyday Analogy:**
+> Think of **two familiar habits**:
+> - **RVQ = Sketch, then shade:** An artist doesn't paint a photorealistic portrait in one brush stroke. First they sketch the rough outline (**Codebook 1**), then add shadows (**Codebook 2**), then fine highlights (**Codebook 3+**).
+> - **Flow Matching = Straight path across a field:** Classic diffusion wanders randomly through a winding maze (`50–1,000` steps). Optimal-Transport Flow Matching points straight toward the destination from step 1 (`4–16` steps typical!).
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 198" role="img" aria-labelledby="fig-ch14-gen-title fig-ch14-gen-desc" xmlns="http://www.w3.org/2000/svg">
-  <title id="fig-ch14-gen-title">Modern Generative TTS: Discrete RVQ Codec LMs vs. Straight Optimal-Transport Flow Matching</title>
-  <desc id="fig-ch14-gen-desc">Top path illustrates EnCodec RVQ discrete tokenization feeding AR Stage-0 plus parallel NAR refinement (VALL-E). Bottom path illustrates Optimal-Transport Conditional Flow Matching transforming Gaussian noise linearly along constant velocity paths in 4 to 16 ODE steps (Matcha-TTS and F5-TTS).</desc>
+  <title id="fig-ch14-gen-title">Two Modern Voice Synthesis Families: RVQ Codec LMs vs. Flow Matching</title>
+  <desc id="fig-ch14-gen-desc">Top row shows EnCodec RVQ discrete layers feeding VALL-E AR Stage 0 plus parallel NAR refinement. Bottom row shows Optimal-Transport Flow Matching gliding from noise along straight paths via Euler/Midpoint ODE steps.</desc>
   <defs>
     <marker id="md-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" class="ef-arrow"/></marker>
     <marker id="md-arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" class="ef-arrow-accent"/></marker>
@@ -92,117 +45,202 @@ Notice why `ConditionalFlowMatcher` in [`modern_tts.py`](../../src/speech_ai/pha
   <line class="ef-edge-accent" marker-end="url(#md-arr-acc)" x1="538" y1="144" x2="584" y2="144"/>
   <rect class="ef-card" x="16" y="18" width="236" height="72" rx="8"/>
   <text class="ef-eyebrow" x="134" y="38" text-anchor="middle">CODEC LM · STAGE 1</text>
-  <text class="ef-title" x="134" y="58" text-anchor="middle">EnCodec / SoundStream RVQ</text>
-  <text class="ef-mono" x="134" y="76" text-anchor="middle">Discrete codes (B, N_q, T)</text>
+  <text class="ef-title" x="134" y="58" text-anchor="middle">RVQ Audio Codec</text>
+  <text class="ef-body" x="134" y="76" text-anchor="middle">Sketch → shade layers</text>
   <rect class="ef-card" x="302" y="18" width="236" height="72" rx="8"/>
   <text class="ef-eyebrow" x="420" y="38" text-anchor="middle">VALL-E PARADIGM</text>
-  <text class="ef-title" x="420" y="58" text-anchor="middle">AR q=0 + NAR q=1..N_q</text>
-  <text class="ef-mono" x="420" y="76" text-anchor="middle">Prompt + target concatenation</text>
+  <text class="ef-title" x="420" y="58" text-anchor="middle">AR q=0 + Parallel q=1..7</text>
+  <text class="ef-body" x="420" y="76" text-anchor="middle">Rhythm first, detail fast</text>
   <rect class="ef-card-link" x="588" y="18" width="216" height="72" rx="8"/>
-  <text class="ef-title" x="696" y="52" text-anchor="middle">Sum Codebooks &amp; Decode</text>
-  <text class="ef-mono" x="696" y="70" text-anchor="middle">Discrete acoustic fidelity</text>
+  <text class="ef-title" x="696" y="52" text-anchor="middle">Sum &amp; Decode Audio</text>
+  <text class="ef-mono" x="696" y="70" text-anchor="middle">e.g., 6.0 kbps EnCodec</text>
   <rect class="ef-card-accent" x="16" y="108" width="236" height="72" rx="8"/>
   <text class="ef-eyebrow-accent" x="134" y="128" text-anchor="middle">FLOW MATCHING · OT-CFM</text>
-  <text class="ef-title" x="134" y="148" text-anchor="middle">Gaussian Prior x0 ~ N(0,I)</text>
-  <text class="ef-mono" x="134" y="166" text-anchor="middle">Linear target u = x1 - x0</text>
+  <text class="ef-title" x="134" y="148" text-anchor="middle">Static Noise x₀</text>
+  <text class="ef-body" x="134" y="166" text-anchor="middle">Straight line to target</text>
   <rect class="ef-card-accent" x="302" y="108" width="236" height="72" rx="8"/>
-  <text class="ef-eyebrow-accent" x="420" y="128" text-anchor="middle">MATCHA / F5-TTS / INDICF5</text>
-  <text class="ef-title" x="420" y="148" text-anchor="middle">Vector Field v_θ(x_t, t | c)</text>
-  <text class="ef-mono" x="420" y="166" text-anchor="middle">Direct ODE Euler/Midpoint</text>
+  <text class="ef-eyebrow-accent" x="420" y="128" text-anchor="middle">MATCHA / F5 / INDICF5</text>
+  <text class="ef-title" x="420" y="148" text-anchor="middle">Velocity Field v_θ</text>
+  <text class="ef-body" x="420" y="166" text-anchor="middle">4–16 Euler/Midpoint steps</text>
   <rect class="ef-card-link" x="588" y="108" width="216" height="72" rx="8"/>
-  <text class="ef-title" x="696" y="142" text-anchor="middle">Crisp Mel in 4–16 Steps</text>
-  <text class="ef-mono" x="696" y="160" text-anchor="middle">Straight paths -> Fast ODE!</text>
+  <text class="ef-title" x="696" y="142" text-anchor="middle">Clean Mel Spectrogram</text>
+  <text class="ef-mono" x="696" y="160" text-anchor="middle">Data + solver + NFE matter</text>
 </svg>
-<figcaption><strong>Figure 14.1 — Two Converging Modern Synthesis Paradigms:</strong> Autoregressive neural codec language models capture nuanced long-range phrasing in discrete RVQ space, while Optimal-Transport Flow Matching traces straight ODE paths straight into Mel/waveform decoding in under a dozen forward evaluations.</figcaption>
+<figcaption><strong>Figure 14.1 — Two Modern Synthesis Paths:</strong> Codec LMs turn audio into discrete layered tokens; Optimal-Transport Flow Matching glides directly from noise into clean spectrograms along near-straight trajectories.</figcaption>
 </figure>
 
-### 2.3 Worked Numerical Trace: 2-Step Euler vs. Midpoint ODE Integration
-Test both solvers on ODE $\frac{dx}{dt} = 2t$ from initial condition $x(0) = 0$ over $[0, 1]$ using only **`N = 2` steps** ($\Delta t = 0.5$, true analytic answer $x(1) = \mathbf{1.0}$):
-
-- **1st-Order Euler ($x_{t+\Delta t} = x_t + \Delta t \cdot v(t)$):**
-  - Step 0 ($t = 0.0 \to 0.5$): $x_{0.5} = 0.0 + 0.5 \cdot (2 \cdot 0.0) = \mathbf{0.0}$
-  - Step 1 ($t = 0.5 \to 1.0$): $x_{1.0} = 0.0 + 0.5 \cdot (2 \cdot 0.5) = \mathbf{0.50}$ (**50% discretization error!**)
-- **2nd-Order Midpoint (`sample_ode` default: $x_{t+\Delta t} = x_t + \Delta t \cdot v(x_t + \frac{\Delta t}{2} k_1,\, t + \frac{\Delta t}{2})$):**
-  - Step 0 ($t_{\text{mid}} = 0.25$): $x_{0.5} = 0.0 + 0.5 \cdot (2 \cdot 0.25) = \mathbf{0.25}$
-  - Step 1 ($t_{\text{mid}} = 0.75$): $x_{1.0} = 0.25 + 0.5 \cdot (2 \cdot 0.75) = 0.25 + 0.75 = \mathbf{1.00}$ (**Exact in 2 steps!**)
-
-<details class="quiz-answer">
-<summary>Derivation — Why OT-CFM Regression Is Identical in Expectation to Marginal Flow Matching</summary>
-<div class="quiz-answer-body">
-<p>Computing the true marginal vector field \(u(x, t)\) directly requires integrating over the entire data distribution \(p_1(x_1)\) (intractable). Lipman et al. (2022) prove that regressing \(v_\theta(x_t, t)\) against the <em>per-sample conditional velocity</em> \(u_t(x \mid x_1) = x_1 - (1 - \sigma_{\min}) x_0\) yields the <strong>exact same parameter gradient</strong> \(\nabla_\theta \mathcal{L}_{\text{CFM}} = \nabla_\theta \mathcal{L}_{\text{FM}}\) while keeping straight constant-velocity lines solvable in 4–16 ODE evaluations.</p>
+<div class="level-teaser" data-teaser-for="intermediate">
+  <span><strong>Want to see how RVQ peels off residual errors layer by layer, compute bitrates, and run Python demos?</strong> Open the Intermediate path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="intermediate">Open Intermediate →</button>
 </div>
-</details>
 
-### 2.4 Layer-by-Layer Tensor Shape Contract (`src/speech_ai/phase3_tts/modern_tts.py`)
-Running `TinyNeuralCodec(n_quantizers=4, codebook_size=64, dim=32, stride=80)`, `CodecLanguageModel(text_vocab=32, code_vocab=64, n_quantizers=4, d_model=64)`, and `ConditionalFlowMatcher(mel_dim=80, cond_dim=64)`:
+<!-- level:intermediate:start -->
 
-| Module & Call | Input Tensors & Shapes | Output Tensors & Exact Shapes | Critical Contract Detail |
-|---|---|---|---|
-| **`TinyNeuralCodec.forward`** | `wav [2, 1, 800]` | `wav_hat [2, 1, 800]`, `codes [2, 4, 10]`, `commit_loss ()` | `stride = 80` downsamples `800 -> 10` frames across `N_q = 4` discrete codebooks |
-| **`CodecLanguageModel.forward_ar`** | `text_ids [2, 6]`, `prev_q0_codes [2, 10]` | `logits_q0 [2, 10, 64]` | Autoregressive cross-entropy over Codebook `0` entries (`V = 64`) |
-| **`CodecLanguageModel.forward_nar_stage`** | `text_ids [2, 6]`, `coarse_codes [2, 2, 10]`, `target_stage = 2` | `logits_qk [2, 10, 64]` | Sums stages `0..k-1` and predicts all `T = 10` frames of stage `k` in parallel |
-| **`ConditionalFlowMatcher.sample_ode`** | `cond [2, 64, 12]`, `n_steps = 4` | `mel_hat [2, 80, 12]` | Midpoint ODE integrates noise `x_0 [2, 80, 12]` into generated spectrogram |
+## 1. Intermediate Path — RVQ Residuals, Bitrates & Python Code
 
----
+### 1.1 Why Flat Codebooks Fail & How RVQ Peels Away Error
 
-## 3. Common Modern Generative Failure Modes
+Scaling a single flat codebook to `24 kbps` would demand an impossible `2^320` entries! **SoundStream** ([Zeghidour et al., 2021](https://arxiv.org/abs/2107.03312)) and **EnCodec** ([Défossez et al., 2022](https://arxiv.org/abs/2210.13438)) stack `N_q` small codebooks (`V = 1,024` each), quantizing only the leftover **residual** `r^(q) = r^(q-1) − e^(q)` (**Figure 14.2**):
 
-| Failure Mode | Symptom | Root Cause & Exact Fix |
-|---|---|---|
-| **RVQ Codebook Collapse** | Audio degrades to muffled `q=0` buzz | Dead centroid vectors never match any residual; apply EMA codebook updates + random reset for idle codes (`usage < 1%`) |
-| **AR Codec hallucination / silence stalls** | Endless breath noise at end of VALL-E prompt | Tokenized speech lacks deterministic end timing; pair Classifier-Free Guidance, repetition penalties, or flow-matching infilling (`F5-TTS`) |
-| **Euler ODE jitter in 2–4 steps** | Grainy high-frequency texture on few-step CFM | Use 2nd-order **Midpoint ODE** (`k1`, `k2` in `sample_ode`) or Sway time scheduling (`F5-TTS`) concentrating steps near `t -> 0` and `t -> 1` |
-| **Too few quantizers in codec (`N_q = 1`)** | Flat metallic voice fidelity | Bitrate falls below `~1–2 kbps`; stack `4–8` RVQ stages with structured quantizer dropout |
+<figure class="editorial-illustration">
+  <img src="../assets/images/ch14_rvq_residuals.svg" alt="3-stage RVQ residual peeling shrinking vector error from 1.61 down to 0.00 across CB1, CB2, and CB3">
+  <figcaption><strong>Figure 14.2 — 3-Stage RVQ Residual Peeling:</strong> Starting from <code>z = [1.4, −0.8]</code>, each small codebook captures only the remaining vector error until the sum reproduces <code>z</code> exactly!</figcaption>
+</figure>
 
----
+Exact codec bitrate scales cleanly without table blowup:
 
-## 4. Code Walkthrough & Lab Execution
+$$R = f_{\text{frame}} \cdot N_q \cdot \log_2(V)\;\text{bps}$$
 
-Inspect [`src/speech_ai/phase3_tts/modern_tts.py`](../../src/speech_ai/phase3_tts/modern_tts.py) (`ResidualVectorQuantizer`, `TinyNeuralCodec`, `CodecLanguageModel`, `ConditionalFlowMatcher`) and run the codec + flow matching benchmark lab:
+- At `24 kHz` EnCodec scale (`75 Hz × 8 codebooks × 10 bits`), bitrate = **`6,000 bps` (`6.0 kbps`)**!
+
+### 1.2 Try It in Python (Expected Output Verified)
+
+```python
+from speech_ai.phase3_tts.modern_tts import ResidualVectorQuantizer
+
+rvq = ResidualVectorQuantizer(dim=16, n_quantizers=8, codebook_size=1024)
+print("EnCodec 24kHz bitrate_bps:", rvq.bitrate_bps(frame_rate_hz=75.0))
+
+# Exact 2-step Euler vs Midpoint ODE on dx/dt = 2t, x(0)=0 (true x(1)=1.0)
+dt = 0.5
+x_euler = sum(dt * (2 * (k * dt)) for k in range(2))
+x_mid = sum(dt * (2 * (k * dt + 0.5 * dt)) for k in range(2))
+print(f"2-step Euler={x_euler:.4f} (err={abs(1-x_euler):.4f}), Midpoint={x_mid:.4f} (err={abs(1-x_mid):.4f})")
+```
+
+```output
+EnCodec 24kHz bitrate_bps: 6000.0
+2-step Euler=0.5000 (err=0.5000), Midpoint=1.0000 (err=0.0000)
+```
+
+### 1.3 Full CLI Lab & Generative Failure Modes
 
 ```bash
 uv run python labs/part_03/chapter_14_modern_tts.py --demo
 ```
 
+```output
+RVQ Neural Codec (N_q=4, V=64)  │ codes=(1, 4, 10) | bitrate=1.80 kbps @ 75 Hz
+Codec Commitment Loss           │ 0.0766 (straight-through enabled)
+VALL-E AR Stage-0 / NAR Stage-2 │ AR=(1, 9, 64) | NAR=(1, 10, 64)
+OT-CFM Loss (30 quick steps)    │ 2.0625 -> 1.0914
+8-Step Midpoint ODE Sample      │ (1, 80, 12) from N(0, I)
+```
+
+| Failure Mode | Symptom | Exact Fix |
+|---|---|---|
+| **RVQ Codebook Collapse** | Muffled `q=0` buzz | EMA updates + dead-code random reset (`usage < 1%`) |
+| **AR Silence Stalls** | Endless breath noise | Classifier-free guidance, repetition penalty, or Flow infilling (`F5-TTS`) |
+| **Euler Jitter (2–4 steps)** | Grainy texture | Use 2nd-order **Midpoint ODE** or Sway time schedule |
+| **Too few quantizers (`N_q=1`)** | Metallic voice | Stack `4–8` RVQ stages with quantizer dropout |
+
+<!-- level:intermediate:end -->
+
+<div class="level-teaser" data-teaser-for="advanced">
+  <span><strong>Want the Straight-Through Estimator, Commitment Loss, and OT-CFM gradient equivalence?</strong> Switch to the Advanced path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="advanced">Open Advanced →</button>
+</div>
+
+<!-- level:advanced:start -->
+
+## 2. Advanced Path — Straight-Through Gradients & OT-CFM Derivation
+
+- **Straight-Through Estimator (<abbr class="term-tip" tabindex="0" data-term="STE" data-def="Passes discrete codebook vectors forward while copying gradients unchanged backward, bypassing argmin's zero derivative.">STE</abbr>):** Forward sees exact quantized embeddings $z_q = z + (q_{\text{sum}} - z).\operatorname{detach}()$; backward sees identity $\partial z_q / \partial z = I$. Add commitment penalty $\beta \| r^{(q)} - \operatorname{sg}(e^{(q)}) \|_2^2$ so encoder features stay anchored near chosen centroids.
+- **OT-CFM Straight Interpolation:**
+
+$$x_t = \bigl(1 - (1 - \sigma_{\min}) t\bigr) x_0 + t\, x_1, \qquad u_t = x_1 - (1 - \sigma_{\min}) x_0$$
+
+<details class="quiz-answer">
+<summary>Derivation — Why Conditional Velocity Regression Matches Marginal Flow Matching</summary>
+<div class="quiz-answer-body">
+<p>Direct marginal velocity \(u(x, t)\) requires integrating over the entire data distribution \(p_1(x_1)\) (intractable). Lipman et al. (2022) prove that regressing \(v_\theta(x_t, t)\) against the per-sample conditional velocity \(u_t(x \mid x_1) = x_1 - (1 - \sigma_{\min}) x_0\) gives the <strong>exact same parameter gradient</strong> \(\nabla_\theta \mathcal{L}_{\text{CFM}} = \nabla_\theta \mathcal{L}_{\text{FM}}\).</p>
+</div>
+</details>
+
+<!-- level:advanced:end -->
+
 ---
 
-## 5. Guided Exercises (Codebooks → Vector Fields → ODE)
+## 3. Real-World Applications & Research Maturity
 
-1. **RVQ Bitrate vs. Reconstruction Sweep:** Run `TinyNeuralCodec` adjusting `n_quantizers` in `[1, 2, 4, 8]` on a synthetic formant utterance. Log theoretical `bitrate_bps` and verify residual norm shrinks stage by stage.
-2. **Trace VALL-E AR vs. NAR Forward Passes:** Run `CodecLanguageModel.forward_ar` vs `forward_nar_stage` and count sequential dependencies. Explain why NAR uses a fixed `N_q - 1` sequential stage count (independent of sequence length `T`), even though per-stage attention compute still grows with `T`!
-3. **CFM Step Count & Midpoint Stability:** Train `ConditionalFlowMatcher.compute_loss` for `150` mini-steps fitting a structured synthetic Mel target `(1, 16, 12)` and sample with `n_steps = 2, 4, 8, 16`. Observe convergence toward target Mel as ODE steps refine.
+<div class="use-case-grid">
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Low-Bitrate Audio</div>
+    <strong>EnCodec &amp; SoundStream</strong>
+    Compresses crisp speech down to `1.5–6 kbps` for streaming voice apps and audio-LLM tokenization.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Zero-Shot Cloning</div>
+    <strong>VALL-E &amp; IndicF5</strong>
+    Clone speaker timbre and rhythm from a few seconds of reference audio across English, Hindi, and Telugu.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Fast Synthesis</div>
+    <strong>Matcha-TTS &amp; F5-TTS</strong>
+    Straight ODE paths cut generation passes compared to `50–1,000`-step diffusion baselines (final speed &amp; MOS depend on hardware, solver &amp; data).
+  </div>
+</div>
+
+**Research Maturity:**  
+<span class="tier-badge tier-established">Established</span> **EnCodec / SoundStream RVQ** · <span class="tier-badge tier-emerging">Emerging Research</span> **VALL-E, F5-TTS, IndicF5 & Flow Matching** — rapidly evolving frontier!
+
+---
+
+## 4. Key Terms Glossary
+
+<dl class="glossary-grid">
+  <div class="glossary-card"><dt>RVQ (Residual Vector Quantization)</dt><dd>Layered compression where each codebook captures only the leftover error from previous layers.</dd></div>
+  <div class="glossary-card"><dt>Codebook Bitrate</dt><dd><code>frame_rate × N_q × log₂(V)</code> bits per second — scales linearly with stacked codebooks.</dd></div>
+  <div class="glossary-card"><dt>Straight-Through Estimator</dt><dd>Trick passing gradients cleanly past discrete <code>argmin</code> lookup steps.</dd></div>
+  <div class="glossary-card"><dt>VALL-E AR + NAR</dt><dd>Autoregressive Stage 0 sets timing/rhythm; parallel NAR stages fill acoustic detail.</dd></div>
+  <div class="glossary-card"><dt>OT-CFM (Flow Matching)</dt><dd>Learns a velocity field along straight lines from static noise to real spectrograms.</dd></div>
+  <div class="glossary-card"><dt>Euler vs. Midpoint ODE</dt><dd>Midpoint checks slope halfway across each step, slashing error at small step counts.</dd></div>
+</dl>
+
+---
+
+## 5. Guided Exercises (Beginner · Intermediate · Advanced)
+
+1. <span class="tier-badge tier-beginner">Beginner</span> **Sketch-and-Shade Explanation:** In 2 sentences, explain why 8 tiny codebooks beat 1 impossibly giant flat codebook.
+2. <span class="tier-badge tier-intermediate">Intermediate</span> **ODE Stepper Sandbox:** Slide `n_steps` from `1` to `16` in the interactive Euler vs. Midpoint widget above and compare curved vs. straight paths.
+3. <span class="tier-badge tier-intermediate">Intermediate</span> **Bitrate Sweep:** Check `bitrate_bps` in Python for `N_q = 1, 2, 4, 8` at `50 Hz` and `75 Hz`.
+4. <span class="tier-badge tier-advanced">Advanced</span> **VALL-E Complexity Analysis:** Contrast sequential pass count (`T + 7`) against per-pass Transformer attention cost (note: fixed stage count does **not** make total compute `O(1)` in utterance length `T`!).
 
 ---
 
 ## 6. Self-Check Quiz (10 Questions With Worked Answers)
 
-1. **Q:** Why can't a single flat `1024`-entry Vector Quantizer capture studio-quality `24 kHz` speech?  
-   **A:** At `75 Hz`, one `1024`-entry codebook carries only `10 bits/frame` (`750 bps`), far too coarse to store delicate pitch harmonics and consonants cleanly, whereas matching `6–12 kbps` in one codebook would require astronomically large lookup tables.
-2. **Q:** How does Residual Vector Quantization (`RVQ`) scale capacity linearly in computation?  
-   **A:** Each stage quantizes only the leftover quantization error (`residual = r - e`) from prior stages; summing `N_q = 8` small `1024`-entry lookups yields $2^{80}$ distinct combinations cleanly.
-3. **Q:** How do gradients update the convolutional codec encoder despite discrete non-differentiable `argmin` selection?  
-   **A:** Using the Straight-Through Estimator (`z_q = z + (q - z).detach()`), forward computation sees exact quantized embeddings while backward pass passes gradients transparently through `z`.
-4. **Q:** Why does **VALL-E** use an **autoregressive** Transformer strictly for RVQ Codebook 0 and **non-autoregressive** refinement for Codebooks `1..7`?  
-   **A:** Codebook 0 encodes word duration, timing, and semantic structure requiring causal generation; remaining stages fill aligned acoustic fidelity cleanly in parallel once frame boundaries are fixed.
-5. **Q:** Calculate the exact discrete bitrate of a codec operating at `50 Hz` frame rate, `N_q = 6` codebooks, and `V = 2048` entries (`log2(2048) = 11`).  
-   **A:** $50 \times 6 \times 11 = 3{,}300\text{ bps}$ (`3.3 kbps`).
-6. **Q:** Why does **Optimal-Transport Flow Matching** need far fewer sampling steps (`4–16`) than classical DDPM diffusion (`50–1000`)?  
-   **A:** Standard diffusion follows curved stochastic variance paths, whereas OT-CFM regresses a constant straight-line velocity vector pointing linearly from noise $x_0$ directly toward data $x_1$.
-7. **Q:** How does **F5-TTS / IndicF5** eliminate FastSpeech-style explicit phoneme duration aligners cleanly?  
-   **A:** By padding shorter text sequences with filler tokens to match audio prompt/target frame lengths and conditioning a Diffusion Transformer directly inside a text-guided CFM infilling objective.
-8. **Q:** Why does second-order Midpoint ODE integration (`k1` at $t$, `k2` at $t + \Delta t/2$) outperform naive Euler stepping at `n_steps = 4`?  
-   **A:** Evaluating slope at the midpoint captures mild curvature across wide step sizes $\Delta t = 0.25$ cleanly with much smaller discretization error.
-9. **Q:** *(Calculation — 3-Stage RVQ Trace)* Suppose encoder latent $z = [1.4, -0.8]$ picks Stage-1 centroid $e^{(1)} = [1.0, -1.0]$ and Stage-2 centroid $e^{(2)} = [0.3, 0.2]$. Compute Stage-1 commitment penalty with $\beta = 0.25$ (`beta * ||z - e^(1)||_2^2`) AND leftover Stage-2 residual $r^{(2)}$ passed into Stage 3.  
-   **A:** Squared distance is $(1.4 - 1.0)^2 + (-0.8 - (-1.0))^2 = 0.16 + 0.04 = 0.20$, giving commitment loss $0.25 \times 0.20 = \mathbf{0.05}$. After subtracting $e^{(1)}$ ($r^{(1)} = [0.4, 0.2]$) and $e^{(2)}$, leftover $r^{(2)} = [0.4 - 0.3,\, 0.2 - 0.2] = \mathbf{[0.1, 0.0]}$.
-10. **Q:** *(Calculation — 2-Step ODE Accuracy)* For $\frac{dx}{dt} = 2t$ from $x(0) = 0$ over $[0, 1]$ with step size $\Delta t = 0.5$, compute $x(1)$ via 1st-order **Euler** versus 2nd-order **Midpoint** integration and state Euler's percent error.  
-    **A:** Euler yields $x_{0.5} = 0$, $x_{1.0} = 0 + 0.5(1.0) = \mathbf{0.50}$ (`50%` error vs exact `1.0`). Midpoint evaluates at $t = 0.25$ and $t = 0.75$: $x_{0.5} = 0.5(0.5) = 0.25$, $x_{1.0} = 0.25 + 0.5(1.5) = \mathbf{1.00}$ (`0%` error!).
+1. **Q:** Why can't one flat `1024`-entry VQ capture studio-quality `24 kHz` speech?  
+   **A:** At `75 Hz`, one codebook gives only `750 bps`, far too coarse for delicate harmonics.
+2. **Q:** How does RVQ scale capacity cleanly?  
+   **A:** Each stage quantizes only the leftover error; `8` compact `1024`-entry codebooks represent $2^{80}$ combinations efficiently.
+3. **Q:** How do gradients cross non-differentiable `argmin`?  
+   **A:** Straight-Through Estimator (`z_q = z + (q - z).detach()`).
+4. **Q:** Why does VALL-E use AR strictly for `q=0` and NAR for `q=1..7`?  
+   **A:** `q=0` sets variable duration & phrasing; remaining stages fill aligned detail in parallel.
+5. **Q:** Compute bitrate at `50 Hz`, `N_q = 6`, `V = 2048` (`11` bits).  
+   **A:** $50 \times 6 \times 11 = \mathbf{3{,}300\text{ bps}}$ (`3.3 kbps`).
+6. **Q:** Why does OT-CFM often use fewer steps (`4–16`) than DDPM (`50–1,000`)?  
+   **A:** Straight conditional velocity lines need far fewer solver evaluations than curved stochastic paths (actual quality still depends on model/data/solver).
+7. **Q:** How does F5-TTS / IndicF5 avoid explicit phoneme duration aligners?  
+   **A:** Pads text with filler tokens to match prompt/target frame length inside a CFM infilling objective.
+8. **Q:** Why does Midpoint outperform Euler at `n_steps = 4`?  
+   **A:** Midpoint evaluates slope halfway through the step, cutting curvature discretization error.
+9. **Q:** *(Calculation)* For `z=[1.4,-0.8], e1=[1.0,-1.0], e2=[0.3,0.2], β=0.25`, compute commitment penalty & `r2`.  
+   **A:** $0.25 \times 0.20 = \mathbf{0.05}$; $r^{(2)} = \mathbf{[0.1, 0.0]}$.
+10. **Q:** *(Calculation)* For `dx/dt = 2t, x(0)=0, Δt=0.5`, compute 2-step Euler vs. Midpoint `x(1)`.  
+    **A:** Euler = **`0.50`** (`50%` err); Midpoint = **`1.00`** (`0%` err).
 
 ---
 
-## 7. Verified Primary Sources
+> **Chapter Summary & Key Takeaways:**
+> - **RVQ:** Compresses audio layer-by-layer (sketch → shade → detail) so LLMs can process discrete tokens cleanly.
+> - **Flow Matching:** Glides straight from static noise to speech — remember quality always depends jointly on model, data, solver, and step count!
+> - **Go deeper:** Open **Intermediate** for the residual SVG & Python demo, or **Advanced** for STE & OT-CFM gradient equivalence.
 
-- [SoundStream: An End-to-End Neural Audio Codec (Zeghidour et al., 2021)](https://arxiv.org/abs/2107.03312) — Convolutional SEANet codec & RVQ (`soundstream-2021`)
-- [High Fidelity Neural Audio Compression (Défossez et al., 2022 — EnCodec)](https://arxiv.org/abs/2210.13438) — Multi-scale STFT discriminator & RVQ (`encodec-2022`)
-- [Neural Codec Language Models are Zero-Shot Text to Speech Synthesizers (Wang et al., 2023 — VALL-E)](https://arxiv.org/abs/2301.02111) — Hierarchical AR+NAR codec modeling (`valle-2023`)
-- [Flow Matching for Generative Modeling (Lipman et al., 2022)](https://arxiv.org/abs/2210.02747) — Simulation-free OT-CFM derivation (`flowmatching-2022`)
-- [Matcha-TTS (Mehta et al., 2023)](https://arxiv.org/abs/2309.03199) & [F5-TTS (Chen et al., 2024)](https://arxiv.org/abs/2410.06885) & [AI4Bharat IndicF5](https://github.com/AI4Bharat/IndicF5) — Flow-matching TTS across English, Hindi & Telugu (`matcha-tts-2023`, `f5tts-2024`, `ai4bharat-indicf5`)
+## 7. Further Reading & Verified Research Sources
+
+**Primary Research Papers (Advanced):**
+- [SoundStream (Zeghidour et al., 2021)](https://arxiv.org/abs/2107.03312) · [EnCodec (Défossez et al., 2022)](https://arxiv.org/abs/2210.13438) (`soundstream-2021`, `encodec-2022`)
+- [VALL-E (Wang et al., 2023)](https://arxiv.org/abs/2301.02111) · [Flow Matching (Lipman et al., 2022)](https://arxiv.org/abs/2210.02747) (`valle-2023`, `flowmatching-2022`)
+- [Matcha-TTS (Mehta et al., 2023)](https://arxiv.org/abs/2309.03199) · [F5-TTS (Chen et al., 2024)](https://arxiv.org/abs/2410.06885) · [AI4Bharat IndicF5](https://github.com/AI4Bharat/IndicF5) (`matcha-tts-2023`, `f5tts-2024`, `ai4bharat-indicf5`)

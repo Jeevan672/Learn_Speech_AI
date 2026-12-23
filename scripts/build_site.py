@@ -910,10 +910,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
         {% if active_page.startswith('chapter-') and active_page != 'chapter-19-report-template' %}
         <div class="chapter-complete-bar" data-chapter-slug="{{ active_page }}">
           <div class="chapter-complete-copy">
-            <strong>Track your progress</strong>
-            <span class="chapter-complete-status">Saved locally in this browser.</span>
+            <strong>Your reading progress</strong>
+            <span class="chapter-complete-status">Personal tracker — saved locally in this browser.</span>
           </div>
-          <button id="chapter-complete-btn" class="complete-btn" type="button" data-chapter-slug="{{ active_page }}" aria-pressed="false">Mark complete</button>
+          <button id="chapter-complete-btn" class="complete-btn" type="button" data-chapter-slug="{{ active_page }}" aria-pressed="false">Mark read</button>
         </div>
         {% endif %}
 
@@ -1420,7 +1420,7 @@ def render_markdown_document(
             '<div class="lj-item lj-intermediate"><span class="tier-badge tier-intermediate">Intermediate Path</span> '
             '<strong>Understand how it works</strong> — adds step-by-step algorithms, numerical intuition, real Python code, and pipeline internals.</div>'
             '<div class="lj-item lj-advanced"><span class="tier-badge tier-advanced">Advanced Path</span> '
-            '<strong>Mathematics &amp; research</strong> — full derivations, Forward–Backward DP, gradients, tensor contracts, and primary papers.</div>'
+            '<strong>Mathematics &amp; research</strong> — full derivations, formal proofs, tensor contracts, engineering trade-offs, and primary papers.</div>'
             '</div>',
             "html.parser",
         )
@@ -1433,8 +1433,8 @@ def render_markdown_document(
         dash = BeautifulSoup(
             '<section id="progress-dashboard" class="progress-dashboard" aria-label="Your Reading Progress">'
             '<div class="progress-dash-head">'
-            '<div><div class="progress-dash-eyebrow">Your Progress (Saved Locally)</div>'
-            '<div id="progress-dash-count" class="progress-dash-count">0 / 28 chapters completed</div></div>'
+            '<div><div class="progress-dash-eyebrow">Your Personal Reading Progress (Saved Locally)</div>'
+            '<div id="progress-dash-count" class="progress-dash-count">0 / 28 chapters read</div></div>'
             '<button id="progress-reset-btn" class="progress-reset-btn" type="button">Reset</button>'
             '</div>'
             '<div class="progress-track"><div id="progress-dash-fill" class="progress-fill" style="width:0%"></div></div>'

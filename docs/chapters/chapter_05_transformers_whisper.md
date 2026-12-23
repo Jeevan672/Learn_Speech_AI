@@ -1,98 +1,156 @@
-# Chapter 5 — Attention, Speech Transformers, Encoder–Decoder Models, and Whisper
+# Chapter 5 — Attention, Speech Transformers, and Whisper
 
-> **Chapter Goal:** Understand conceptually how scaled dot-product cross-attention learns soft, alignment-free speech-to-text mapping, compute an explicit `2×3` attention matrix trace by hand, inspect Whisper `tiny` vs. `large-v3` tensor shape contracts, and master Whisper's multitask architecture and production failure modes ([`labs/part_02/chapter_05_whisper.py`](../../labs/part_02/chapter_05_whisper.py)).  
-> **Code Module:** [`src/speech_ai/phase2_asr/whisper_runner.py`](../../src/speech_ai/phase2_asr/whisper_runner.py)  
-> **Architecture Diagram:** [`diagrams/02-whisper.html`](../../diagrams/02-whisper.html)  
-> **Interactive Notebook:** [`notebooks/02_asr_speech_to_text.ipynb`](../../notebooks/02_asr_speech_to_text.ipynb)
+> **Chapter Goal:** Understand *how* modern speech models look back and forth across an entire audio clip to write the next word (even when translating across languages whose word order flips!), explore **Query, Key & Value** through an everyday library analogy, hear a real Hindi speech-to-translation audio clip, and scale up cleanly from **2×3 matrix arithmetic** to **Whisper's 30-second multitask architecture**.  
+> **Code Module:** [`src/speech_ai/phase2_asr/whisper_runner.py`](../../src/speech_ai/phase2_asr/whisper_runner.py) · **CLI Lab:** [`labs/part_02/chapter_05_whisper.py`](../../labs/part_02/chapter_05_whisper.py) · **Diagram:** [`diagrams/02-whisper.html`](../../diagrams/02-whisper.html) · **Notebook:** [`notebooks/02_asr_speech_to_text.ipynb`](../../notebooks/02_asr_speech_to_text.ipynb)
 
 ---
 
 ## Learning Objectives
 
-By the end of Chapter 5, you will understand deeply—in geometric intuition, concrete matrix arithmetic, and pure PyTorch:
+By the end of Chapter 5, you will be able to:
 
-1. Why Attention-Based Encoder–Decoder (**AED**) models break past CTC's frame independence limitation by letting a decoder look directly back at previously generated words **while** searching globally across acoustic frames.
-2. How **Scaled Dot-Product Attention** ($Q K^\top / \sqrt{d_k}$), causal masking ($-\infty$), row-wise `softmax`, and multi-head concatenation (`weights @ V`) execute numerically on concrete `2×3` matrices.
-3. Exact architecture specs of [Whisper (Radford et al., 2022)](https://arxiv.org/abs/2212.04356): `680,000` hours of weakly supervised training, `30`-second `2× Conv1d` stem (`3000 -> 1500` frames), `tiny` (`384`-d) vs. `large-v3` (`128`-Mel, `1280`-d) tensor contracts, and **multitask prompt prefixes**.
-4. Why encoder–decoder models suffer from **silence hallucinations**, **non-streaming latency**, and **UTF-8 byte inflation on Hindi & Telugu**—and how VAD and CTC/RNN-T fix them.
+1. **Beginner:** Explain in plain English how <abbr class="term-tip" tabindex="0" data-term="Attention" data-def="A learned spotlight that lets a model look directly at whichever moments in an audio recording are most relevant for predicting the next word.">Attention</abbr> differs from marching strictly frame-by-frame, why **translating** speech needs reordering (unlike ordinary transcription), and what **Whisper** does inside each 30-second chunk.
+2. **Intermediate:** Trace **Query, Key, and Value**, compute a `2×3` scaled dot-product matrix with causal masking, run `TinyWhisperTransformer` in Python, and compare `whisper-tiny` vs. `whisper-large-v3` shapes.
+3. **Advanced:** Prove why dividing by $\sqrt{d_k}$ stabilizes softmax variance, analyze sinusoidal positional encodings and Pre-LN residual highways, and reason accurately about Whisper hallucinations, streaming latency, and multilingual tokenizer costs.
+
+---
+
+> **A Real-World Moment:**
+> Imagine your friend sends a short Hindi voice note: **`"मैंने खाना खाया"`** (*word-for-word: "I · food · ate"*).
+> - If your phone **transcribes** it in Hindi, the output stays in the exact same order you heard: `मैंने → खाना → खाया`.
+> - If your phone **translates** it into English, it has to **jump ahead to the end of the audio first** to say **`"ate"`**, then jump back to the middle for **`"food"`**: **`"I → ate → food"`**!
+
+<div class="audio-demo-card">
+  <div class="audio-demo-head">
+    <strong>Listen to the Real Hindi Voice Note — <code>"मैंने खाना खाया"</code></strong>
+    <span class="audio-demo-meta">16 kHz · mono · 1.21 s (38 KB)</span>
+    <button class="audio-play-btn" type="button" data-audio-src="../assets/audio/ch05_hindi_s2t.wav">▶ Hear Clip (1.2 s)</button>
+  </div>
+  <audio class="demo-audio" controls preload="auto" src="../assets/audio/ch05_hindi_s2t.wav">
+    Your browser does not support embedded audio. Download <a href="../assets/audio/ch05_hindi_s2t.wav">ch05_hindi_s2t.wav</a>.
+  </audio>
+  <div class="audio-demo-meta" style="margin-top:0.35rem;">Spoken order: <strong>1. मैंने</strong> (I) → <strong>2. खाना</strong> (food) → <strong>3. खाया</strong> (ate). English translation reorders to <strong>1 → 3 → 2</strong>!</div>
+</div>
+
+> **Why This Problem Matters:**
+> In Chapter 4, **CTC** walked cleanly left-to-right — great for ordinary transcription (including monolingual Hindi or Telugu!), but it had two ceilings: **(1)** it didn't keep an internal memory of words already written when choosing the next letter, and **(2)** it couldn't freely jump around the audio to reorder translated phrases! Modern global assistants need a listener that can **glance anywhere across the whole sentence** while remembering every word it has written so far.
 
 > **In Plain English (No Math Needed):**
-> Instead of marching slice-by-slice with rigid alignment rules, **Attention** lets the model read the *entire* audio clip like a listener glancing back and forth across a timeline to write the next word.
-> - **Query, Key, Value analogy:** Imagine scanning a library shelf. Your **Query** is the question you're asking (*"what word comes next?"*), **Keys** are the labels on every audio slice, and **Values** are the actual acoustic clues inside those slices.
-> - **Whisper** takes 30 seconds of audio at a time, chops it into visual Mel-spectrogram patches, and uses simple prompt tags (like `<|hi|>` or `<|transcribe|>`) to handle transcription and translation in one unified model.
-> - **Read your way:** Click around the **Attention Heatmap** sandbox to see how words spotlight audio moments — the matrix arithmetic in Section 2.2 is optional!
+> - **Attention = a smart spotlight:** Instead of locking rigidly to one audio slice at a time, the model asks *"which moments in this recording help me write the next word?"* and blends the best clues together.
+> - **Encoder–Decoder = Listener + Speller:** One half (**Listener**) digests the whole audio clip into memory. The second half (**Speller**) writes words one by one, glancing back at the Listener's memory at every step.
+> - **Whisper:** Trains that Listener–Speller design on **680,000 hours** of real-world web audio using simple tag switches (`<|hi|>`, `<|transcribe|>`, `<|translate|>`) so one model handles dozens of languages and tasks.
+
+> **Everyday Analogy:**
+> Imagine searching a **neatly labeled library shelf** where every book is one tiny slice of the audio clip. You arrive holding a question card (**Query, `Q`**: *"Which sound tells me the verb?"*). Every book spine wears a short label tag (**Key, `K`**: *"loud vowel"*, *"sharp k burst"*, *"closing verb"*). You quickly match your question to the best spine tags, pull those matching books slightly forward, and read the rich clues inside (**Value, `V`**) to write your next word!
+
+<figure class="editorial-fig">
+<svg viewBox="0 0 820 226" role="img" aria-labelledby="fig-ch5-lib-title fig-ch5-lib-desc" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig-ch5-lib-title">Library Shelf Analogy for Query, Key, and Value Attention</title>
+  <desc id="fig-ch5-lib-desc">A question card Q scans audio-slice books wearing spine label tags K. One strongly matching coral book lifts slightly upward to expose its payload clue V, which feeds the next written word card on the right.</desc>
+  <defs>
+    <marker id="lib5-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" class="ef-arrow"/></marker>
+    <marker id="lib5-arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" class="ef-arrow-accent"/></marker>
+  </defs>
+  <rect class="ef-zone" x="8" y="10" width="804" height="206" rx="10"/>
+  <rect class="ef-card-link" x="24" y="64" width="150" height="96" rx="8"/>
+  <text class="ef-eyebrow-link" x="99" y="88" text-anchor="middle">1 · YOUR QUESTION</text>
+  <text class="ef-title" x="99" y="116" text-anchor="middle">Query (Q)</text>
+  <text class="ef-body" x="99" y="140" text-anchor="middle">"Next word?"</text>
+  <line class="ef-edge" marker-end="url(#lib5-arr)" x1="176" y1="112" x2="226" y2="112"/>
+  <line class="ef-edge-accent" marker-end="url(#lib5-arr-acc)" x1="176" y1="100" x2="438" y2="70"/>
+  <text class="ef-eyebrow" x="394" y="34" text-anchor="middle">2 · AUDIO-SLICE BOOKSHELF (SPINE TAGS = K, INSIDE CLUES = V)</text>
+  <rect class="ef-card" x="234" y="68" width="56" height="114" rx="5"/>
+  <text class="ef-mono" x="262" y="92" text-anchor="middle">K₁</text>
+  <text class="ef-body" x="262" y="128" text-anchor="middle">मैंने</text>
+  <text class="ef-mono" x="262" y="164" text-anchor="middle">V₁</text>
+  <rect class="ef-card" x="300" y="68" width="56" height="114" rx="5"/>
+  <text class="ef-mono" x="328" y="92" text-anchor="middle">K₂</text>
+  <text class="ef-body" x="328" y="128" text-anchor="middle">…</text>
+  <text class="ef-mono" x="328" y="164" text-anchor="middle">V₂</text>
+  <rect class="ef-card" x="366" y="68" width="56" height="114" rx="5"/>
+  <text class="ef-mono" x="394" y="92" text-anchor="middle">K₃</text>
+  <text class="ef-body" x="394" y="128" text-anchor="middle">खाना</text>
+  <text class="ef-mono" x="394" y="164" text-anchor="middle">V₃</text>
+  <rect class="ef-card-accent" x="440" y="48" width="66" height="122" rx="6"/>
+  <text class="ef-eyebrow-accent" x="473" y="72" text-anchor="middle">MATCH!</text>
+  <text class="ef-title" x="473" y="98" text-anchor="middle">K₄</text>
+  <text class="ef-body" x="473" y="124" text-anchor="middle">खाया</text>
+  <text class="ef-mono" x="473" y="152" text-anchor="middle">V₄ = "ate"</text>
+  <rect class="ef-card" x="516" y="68" width="56" height="114" rx="5"/>
+  <text class="ef-mono" x="544" y="92" text-anchor="middle">K₅</text>
+  <text class="ef-body" x="544" y="128" text-anchor="middle">end</text>
+  <text class="ef-mono" x="544" y="164" text-anchor="middle">V₅</text>
+  <line class="ef-edge-accent" marker-end="url(#lib5-arr-acc)" x1="508" y1="108" x2="626" y2="112"/>
+  <rect class="ef-card" x="634" y="64" width="160" height="96" rx="8"/>
+  <text class="ef-eyebrow-accent" x="714" y="88" text-anchor="middle">3 · BLENDED ANSWER</text>
+  <text class="ef-title" x="714" y="116" text-anchor="middle">"ate"</text>
+  <text class="ef-body" x="714" y="140" text-anchor="middle">Reads V₄ strongly</text>
+</svg>
+<figcaption><strong>Figure 5.1 — The Library Shelf Analogy for Attention:</strong> Instead of reading pages strictly in order, a Query (<code>Q</code>) checks every Key spine tag (<code>K</code>) at once, spotlights the best matches (here <code>खाया</code>), and blends their Value clues (<code>V</code>) to write the next word.</figcaption>
+</figure>
 
 ---
 
-## 1. Beyond Fixed Lattices: Why Attention-Based Encoder–Decoder Replaced Rigid Alignment
+## 1. Transcription vs. Translation: Why Spotlighting Matters
 
-In Chapter 4, CTC solved unsegmented speech cleanly—yet paid two subtle prices: frame predictions could not explicitly condition on prior decoded tokens via an internal autoregressive LM, and **cross-lingual speech translation** across languages whose word order differs (like translating spoken Hindi verb-final grammar `मैंने खाना खाया` into English SVO `"I ate food"`) breaks strict left-to-right monotonic alignment altogether! Note the distinction: ordinary **monolingual Hindi ASR** follows spoken word order and works cleanly with CTC's monotonic paths, whereas **speech-to-text translation (`hi -> en`)** requires non-monotonic cross-frame reordering!
+One subtle mistake trips up many learners: **Hindi speech recognition does *not* break left-to-right order!** When someone speaks `"मैंने खाना खाया"`, both the sound *and* the Hindi transcript follow `1 → 2 → 3`. Only **translating** that Hindi audio directly into English flips the order to `1 → 3 → 2`.
 
-**Attention-Based Encoder–Decoder (AED)** speech recognition—pioneered by *Listen, Attend and Spell* ([Chan et al., 2016](https://arxiv.org/abs/1508.01211)) and scaled cleanly to pure Transformers ([Vaswani et al., 2017](https://arxiv.org/abs/1706.03762))—takes a completely different philosophy:
+<figure class="editorial-fig">
+<svg viewBox="0 0 820 184" role="img" aria-labelledby="fig-ch5-order-title fig-ch5-order-desc" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig-ch5-order-title">Monolingual Transcription vs. Cross-Lingual Speech Translation</title>
+  <desc id="fig-ch5-order-desc">Left panel shows Hindi ASR mapping spoken words 1-2-3 cleanly in order to written words 1-2-3. Right panel shows Hindi-to-English speech translation reordering spoken 1-2-3 into 1-3-2 using cross-attention.</desc>
+  <defs>
+    <marker id="o5-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" class="ef-arrow"/></marker>
+    <marker id="o5-arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" class="ef-arrow-accent"/></marker>
+  </defs>
+  <rect class="ef-zone" x="8" y="10" width="392" height="164" rx="8"/>
+  <text class="ef-eyebrow" x="204" y="34" text-anchor="middle">ORDINARY ASR (HINDI → HINDI) · ORDER KEPT</text>
+  <rect class="ef-card" x="28" y="48" width="96" height="36" rx="5"/><text class="ef-body" x="76" y="71" text-anchor="middle">1. मैंने</text>
+  <rect class="ef-card" x="156" y="48" width="96" height="36" rx="5"/><text class="ef-body" x="204" y="71" text-anchor="middle">2. खाना</text>
+  <rect class="ef-card" x="284" y="48" width="96" height="36" rx="5"/><text class="ef-body" x="332" y="71" text-anchor="middle">3. खाया</text>
+  <line class="ef-edge" marker-end="url(#o5-arr)" x1="76" y1="86" x2="76" y2="116"/>
+  <line class="ef-edge" marker-end="url(#o5-arr)" x1="204" y1="86" x2="204" y2="116"/>
+  <line class="ef-edge" marker-end="url(#o5-arr)" x1="332" y1="86" x2="332" y2="116"/>
+  <rect class="ef-card-link" x="28" y="120" width="96" height="36" rx="5"/><text class="ef-body" x="76" y="143" text-anchor="middle">1. मैंने</text>
+  <rect class="ef-card-link" x="156" y="120" width="96" height="36" rx="5"/><text class="ef-body" x="204" y="143" text-anchor="middle">2. खाना</text>
+  <rect class="ef-card-link" x="284" y="120" width="96" height="36" rx="5"/><text class="ef-body" x="332" y="143" text-anchor="middle">3. खाया</text>
+  <rect class="ef-zone" x="420" y="10" width="392" height="164" rx="8"/>
+  <text class="ef-eyebrow-accent" x="616" y="34" text-anchor="middle">SPEECH TRANSLATION (HI → EN) · REORDERED!</text>
+  <rect class="ef-card" x="440" y="48" width="96" height="36" rx="5"/><text class="ef-body" x="488" y="71" text-anchor="middle">1. मैंने</text>
+  <rect class="ef-card" x="568" y="48" width="96" height="36" rx="5"/><text class="ef-body" x="616" y="71" text-anchor="middle">2. खाना</text>
+  <rect class="ef-card" x="696" y="48" width="96" height="36" rx="5"/><text class="ef-body" x="744" y="71" text-anchor="middle">3. खाया</text>
+  <line class="ef-edge" marker-end="url(#o5-arr)" x1="488" y1="86" x2="488" y2="116"/>
+  <path class="ef-edge-accent" marker-end="url(#o5-arr-acc)" d="M 744 86 L 626 118"/>
+  <path class="ef-edge-accent" marker-end="url(#o5-arr-acc)" d="M 616 86 L 734 118"/>
+  <rect class="ef-card-accent" x="440" y="120" width="96" height="36" rx="5"/><text class="ef-title" x="488" y="143" text-anchor="middle">I</text>
+  <rect class="ef-card-accent" x="568" y="120" width="96" height="36" rx="5"/><text class="ef-title" x="616" y="143" text-anchor="middle">ate</text>
+  <rect class="ef-card-accent" x="696" y="120" width="96" height="36" rx="5"/><text class="ef-title" x="744" y="143" text-anchor="middle">food</text>
+</svg>
+<figcaption><strong>Figure 5.2 — Why Alignment Differs for ASR vs. Translation:</strong> Ordinary Hindi transcription stays monotonic (<code>1→2→3</code>), so CTC handles it cleanly. Direct Hindi-to-English <em>speech translation</em> must swap positions (<code>1→3→2</code>), which unconstrained cross-attention supports naturally.</figcaption>
+</figure>
 
-1. **The Encoder ("Listener")** digests the entire acoustic spectrogram at once, turning `25 ms` features into rich contextual acoustic vectors capturing phonemes, stress, and speaker tone across time.
-2. **The Decoder ("Speller")** generates text tokens autoregressively (`token by token`), pausing at every new word to turn back toward the Listener's memory via **Cross-Attention** and ask: *"Given the words I already wrote (`'Please recognize...'`), which millisecond moments in the audio explain what comes next?"*
+**Whisper** ([Radford et al., 2022](https://arxiv.org/abs/2212.04356)) puts both jobs inside one **Encoder–Decoder** model ([diagrams/02-whisper.html](../../diagrams/02-whisper.html)): you simply tell the decoder which job you want with tiny tag tokens at the start — `<|hi|><|transcribe|>` for Hindi text, or `<|hi|><|translate|>` for English translation!
 
-Notice how cleanly AED breaks CTC's bottleneck: the Decoder IS an internal neural language model conditioned dynamically on global audio evidence!
+<div class="level-teaser" data-teaser-for="intermediate">
+  <span><strong>Want to see how the Encoder/Decoder, Attention matrices, and Python code actually work?</strong> Open the Intermediate path for the 2×3 hand calculation, real heatmap comparison, and Whisper shape contracts.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="intermediate">Open Intermediate →</button>
+</div>
 
----
+<!-- level:intermediate:start -->
 
-## 2. How Multi-Head Self- & Cross-Attention Work
+## 2. Intermediate Path — Architecture, Attention Math & Python Code
 
-### 2.1 Soft Content Addressing (`Query`, `Key`, `Value`) Intuitively
+### 2.1 How Encoder ("Listener") and Decoder ("Speller") Collaborate
 
-Think of **Attention** as a smooth, differentiable database query:
-- **Keys (`K`)** act like indexed tags attached to every acoustic frame (`"frame 42 holds a sharp /s/ burst"`, `"frame 88 holds a stressed /a/ vowel"`).
-- **Values (`V`)** hold the rich semantic/acoustic payload vectors stored inside those frames.
-- **Query (`Q`)** is the current step's question: *"Which keys match what happens right here?"*
-
-Taking the dot product $Q K^\top$ measures geometric alignment across every key simultaneously! Dividing by $\sqrt{d_k}$ keeps large-dimensional dot products from growing huge (`±50`), which would otherwise slam `softmax` into razor-thin `1.0 / 0.0` saturation and kill gradients during training:
-
-$$\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_k}} + M_{\text{mask}}\right) V$$
-
-### 2.2 Worked Numerical Trace: Exact `2×3` Scaled Dot-Product Attention
-
-Verify every matrix operation implemented in [`MultiHeadAttention`](../../src/speech_ai/phase2_asr/whisper_runner.py) with concrete numbers (`d_k = 4`, so $\sqrt{d_k} = 2.0$, $T_q = 2$ queries, $T_k = 3$ keys, $d_v = 2$):
-
-$$
-\begin{aligned}
-Q &= \begin{bmatrix} 1 & 0 & 2 & 0 \\ 0 & 2 & 1 & 1 \end{bmatrix}, \qquad
-K = \begin{bmatrix} 2 & 0 & 1 & 0 \\ 0 & 2 & 0 & 2 \\ 1 & 1 & 1 & 1 \end{bmatrix}, \\
-V &= \begin{bmatrix} 1 & 0 \\ 0 & 2 \\ 2 & 2 \end{bmatrix}
-\end{aligned}
-$$
-
-1. **Raw Similarity Matrix $Q K^\top$ (`[2, 4] @ [4, 3] -> [2, 3]`):**
-   - Row 0 vs. Keys 0, 1, 2: $[1{\cdot}2 + 2{\cdot}1,\; 0,\; 1{\cdot}1 + 2{\cdot}1] = [\mathbf{4.0},\; \mathbf{0.0},\; \mathbf{3.0}]$.
-   - Row 1 vs. Keys 0, 1, 2: $[2{\cdot}0 + 1{\cdot}1,\; 2{\cdot}2 + 1{\cdot}2,\; 2{\cdot}1 + 1{\cdot}1 + 1{\cdot}1] = [\mathbf{1.0},\; \mathbf{6.0},\; \mathbf{4.0}]$.
-2. **Scale by $1 / \sqrt{d_k} = 1 / 2$:**
-   $$S_{\text{scaled}} = \frac{1}{2}\begin{bmatrix} 4 & 0 & 3 \\ 1 & 6 & 4 \end{bmatrix} = \begin{bmatrix} 2.0 & 0.0 & 1.5 \\ 0.5 & 3.0 & 2.0 \end{bmatrix}$$
-3. **Apply Causal Mask (`j > i -> -inf`, blocking future Keys $1, 2$ for query $0$ and Key $2$ for query $1$):**
-   $$S_{\text{masked}} = \begin{bmatrix} 2.0 & -\infty & -\infty \\ 0.5 & 3.0 & -\infty \end{bmatrix}$$
-4. **Row-Wise Softmax Attention Weights $W$:**
-   - Row 0: only position 0 is unmasked $\implies$ $[\mathbf{1.0000},$ $\mathbf{0.0000},$ $\mathbf{0.0000}]$.
-   - Row 1: $\frac{e^{0.5}}{e^{0.5} + e^{3.0}} = \frac{1}{1 + e^{2.5}} = \mathbf{0.0759}$, $\frac{e^{3.0}}{e^{0.5} + e^{3.0}} = \mathbf{0.9241}$, col 2 = `0.0000`!
-5. **Context Output Matrix $W V$ (`[2, 3] @ [3, 2] -> [2, 2]`):**
-   $$
-   \begin{aligned}
-   \text{Context} &= \begin{bmatrix} 1.0000 & 0.0000 & 0 \\ 0.0759 & 0.9241 & 0 \end{bmatrix} \begin{bmatrix} 1 & 0 \\ 0 & 2 \\ 2 & 2 \end{bmatrix} \\
-   &= \begin{bmatrix} \mathbf{1.0000} & \mathbf{0.0000} \\ \mathbf{0.0759} & \mathbf{1.8483} \end{bmatrix}
-   \end{aligned}
-   $$
-
-Look at Query 1's output `[0.0759, 1.8483]`: weighted `92.4%` toward Key 1's value `[0, 2]` while staying completely blind to masked Key 2 `[2, 2]`!
-
-### 2.3 Three Roles of Attention & Sinusoidal Positional Encoding
-
-In [`SpeechEncoderLayer`](../../src/speech_ai/phase2_asr/whisper_runner.py) and [`SpeechDecoderLayer`](../../src/speech_ai/phase2_asr/whisper_runner.py), attention serves **three distinct jobs**:
-1. **Encoder Bidirectional Self-Attention:** Every audio frame attends freely to past and future acoustic frames (`attn_mask = None`), resolving coarticulation before guessing letters.
-2. **Decoder Causal Self-Attention (`triu(diagonal=1) -> -inf`):** Prevents token $u$ from peeking at token $u+1$ during parallel teacher-forced training.
-3. **Encoder–Decoder Cross-Attention:** Text Queries attend globally across encoder Keys/Values (`[B, H, U, T_enc]`), forming a bright diagonal ribbon across spoken time without forced alignments.
+An **Attention-Based Encoder–Decoder (<abbr class="term-tip" tabindex="0" data-term="AED" data-def="Attention-Based Encoder–Decoder — an architecture pairing a full-clip audio Listener (encoder) with a token-by-token text Speller (decoder) linked by soft cross-attention.">AED</abbr>)** speech model ([Chan et al., 2016](https://arxiv.org/abs/1508.01211); [Vaswani et al., 2017](https://arxiv.org/abs/1706.03762)) uses attention in **three distinct ways**:
+1. **Encoder Self-Attention (Unmasked):** Every audio slice talks to *past and future* audio slices (`attn_mask = None`) to clarify blurry sounds from surrounding context.
+2. **Decoder Self-Attention (<abbr class="term-tip" tabindex="0" data-term="Causal Mask" data-def="Filling future positions with negative infinity before softmax so a token being predicted cannot peek ahead at upcoming ground-truth answers during training.">Causal Mask</abbr>):** Upper-triangular `-∞` mask blocks token `u` from peeking at `u + 1` during parallel training.
+3. **Cross-Attention (Text → Audio):** Text Queries attend globally across Encoder Keys & Values (`[B, H, U, T_enc]`), forming a flexible alignment map across time.
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 220" role="img" aria-labelledby="fig-ch5-attn-title fig-ch5-attn-desc" xmlns="http://www.w3.org/2000/svg">
-  <title id="fig-ch5-attn-title">Encoder-Decoder Cross-Attention Alignment</title>
-  <desc id="fig-ch5-attn-desc">Shows decoder causal token embeddings querying encoder acoustic frames via soft cross-attention weights that naturally trace a monotonic diagonal alignment ribbon across time.</desc>
+  <title id="fig-ch5-attn-title">Encoder-Decoder Cross-Attention Architecture in Whisper</title>
+  <desc id="fig-ch5-attn-desc">Audio Mel frames pass through 2x Conv1d and bidirectional self-attention to supply Keys K and Values V. Prompted decoder tokens pass through causal self-attention to supply Queries Q into Cross-Attention, outputting the next token.</desc>
   <defs>
     <marker id="w-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" class="ef-arrow"/></marker>
     <marker id="w-arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" class="ef-arrow-accent"/></marker>
@@ -104,129 +162,249 @@ In [`SpeechEncoderLayer`](../../src/speech_ai/phase2_asr/whisper_runner.py) and 
   <rect class="ef-card" x="16" y="20" width="200" height="84" rx="8"/>
   <text class="ef-eyebrow" x="116" y="42" text-anchor="middle">AUDIO STREAM (20 MS)</text>
   <text class="ef-title" x="116" y="66" text-anchor="middle">2x Conv1d + Sin PE</text>
-  <text class="ef-body" x="116" y="88" text-anchor="middle">3000 Mels ➔ 1500 Enc Frames</text>
+  <text class="ef-body" x="116" y="88" text-anchor="middle">3000 Mels ➔ 1500 Frames</text>
   <rect class="ef-card" x="296" y="20" width="192" height="84" rx="8"/>
   <text class="ef-eyebrow" x="392" y="42" text-anchor="middle">ENCODER MEMORY</text>
-  <text class="ef-title" x="392" y="66" text-anchor="middle">Bidirectional MHSA</text>
-  <text class="ef-body" x="392" y="88" text-anchor="middle">Provides Audio Keys K &amp; Values V</text>
+  <text class="ef-title" x="392" y="66" text-anchor="middle">Unmasked Self-Attn</text>
+  <text class="ef-body" x="392" y="88" text-anchor="middle">Supplies Keys K &amp; Values V</text>
   <rect class="ef-card-link" x="16" y="120" width="200" height="80" rx="8"/>
-  <text class="ef-eyebrow-link" x="116" y="142" text-anchor="middle">PROMPT + PREFIX HISTORY</text>
-  <text class="ef-title" x="116" y="164" text-anchor="middle">Autoregressive Tokens</text>
-  <text class="ef-mono" x="116" y="184" text-anchor="middle">&lt;|sot|&gt;&lt;|en|&gt;&lt;|transcribe|&gt;</text>
+  <text class="ef-eyebrow-link" x="116" y="142" text-anchor="middle">PROMPT + PREFIX</text>
+  <text class="ef-title" x="116" y="164" text-anchor="middle">Decoder Tokens</text>
+  <text class="ef-mono" x="116" y="184" text-anchor="middle">&lt;|sot|&gt;&lt;|hi|&gt;&lt;|transcribe|&gt;</text>
   <rect class="ef-card" x="296" y="120" width="192" height="80" rx="8"/>
-  <text class="ef-eyebrow" x="392" y="142" text-anchor="middle">CAUSAL DECODER LM</text>
-  <text class="ef-title" x="392" y="164" text-anchor="middle">Masked Self-Attention</text>
-  <text class="ef-body" x="392" y="184" text-anchor="middle">Emits Text Queries Q</text>
+  <text class="ef-eyebrow" x="392" y="142" text-anchor="middle">CAUSAL DECODER</text>
+  <text class="ef-title" x="392" y="164" text-anchor="middle">Masked Self-Attn</text>
+  <text class="ef-body" x="392" y="184" text-anchor="middle">Supplies Text Queries Q</text>
   <rect class="ef-card-accent" x="580" y="34" width="224" height="162" rx="8"/>
-  <text class="ef-eyebrow-accent" x="692" y="58" text-anchor="middle">CROSS-ATTENTION ALIGNMENT</text>
+  <text class="ef-eyebrow-accent" x="692" y="58" text-anchor="middle">CROSS-ATTENTION</text>
   <text class="ef-title" x="692" y="80" text-anchor="middle">Q(text) · K(audio)ᵀ</text>
   <rect class="ef-zone" x="606" y="94" width="172" height="60" rx="4"/>
   <line class="ef-edge-accent" x1="622" y1="142" x2="762" y2="104"/>
-  <text class="ef-mono" x="692" y="178" text-anchor="middle">Next BPE token + timestamps</text>
+  <text class="ef-mono" x="692" y="178" text-anchor="middle">Next token + timestamps</text>
 </svg>
-<figcaption><strong>Figure 5.1 — Soft Cross-Attention Alignment in Whisper:</strong> Rather than enumerating monotonic paths like CTC, cross-attention lets each generated BPE token read globally across all 1,500 encoder time steps via learned query-key similarity.</figcaption>
+<figcaption><strong>Figure 5.3 — Soft Cross-Attention Pipeline in Whisper:</strong> Audio enters once and stays in memory as <code>K</code> and <code>V</code>. Each decoded text token queries that memory globally instead of enforcing CTC's rigid blank-interleaved path rules.</figcaption>
 </figure>
 
+### 2.2 Step-by-Step Numerical Example (`2×3` Matrix Calculation)
+
+Let `d_k = 4` (so `sqrt(d_k) = 2.0`), `2` queries (`Q`), `3` keys (`K`), and `3` values (`V`):
+- Raw similarity `Q @ K.T` gives `[[4, 0, 3], [1, 6, 4]]`.
+- Dividing by `sqrt(d_k) = 2.0` gives `S = [[2.0, 0.0, 1.5], [0.5, 3.0, 2.0]]` (keeping scores calm before `softmax`!).
+- **Unmasked** (Encoder) vs. **Causal Masked** (`j > i → -∞`, Decoder) produces the exact probability weights shown visually in **Figure 5.4**:
+
+<figure class="editorial-illustration">
+  <img src="../assets/images/ch05_cross_attention_walkthrough.svg" alt="Heatmap comparing exact 2x3 softmax weights for unmasked encoder vs causal masked decoder">
+  <figcaption><strong>Figure 5.4 — Unmasked vs. Causal Masked Attention Weights:</strong> Computed directly from the <code>2×3</code> example above. Notice how masking <code>Key 1</code> and <code>Key 2</code> on <code>Query 0</code> forces 100% weight onto <code>Key 0</code>, preventing future leakage during decoder training.</figcaption>
+</figure>
+
+Multiplying masked weights `W @ V` (with `V = [[1, 0], [0, 2], [2, 2]]`) returns `[[1.0000, 0.0000], [0.0759, 1.8483]]` — Query 1 pulls `92.4%` from Key 1 while staying completely blind to Key 2!
+
+### 2.3 Try It in Python (Expected Output Verified)
+
+```python
+import math
+import torch
+import torch.nn.functional as F
+from speech_ai.phase2_asr.whisper_runner import TinyWhisperTransformer
+
+# 1. Exact 2x3 scaled dot-product attention trace
+Q = torch.tensor([[1., 0., 2., 0.], [0., 2., 1., 1.]])
+K = torch.tensor([[2., 0., 1., 0.], [0., 2., 0., 2.], [1., 1., 1., 1.]])
+V = torch.tensor([[1., 0.], [0., 2.], [2., 2.]])
+scores = (Q @ K.T) / math.sqrt(4)
+mask = torch.tensor([[False, True, True], [False, False, True]])
+w = F.softmax(scores.masked_fill(mask, float("-inf")), dim=-1)
+print("Masked weights:", w.round(decimals=4).tolist())
+print("Context W @ V: ", (w @ V).round(decimals=4).tolist())
+
+# 2. Verify sqrt(d_k) keeps dot-product variance near 1.0
+torch.manual_seed(0)
+for d in (64, 1024):
+    raw = (torch.randn(1000, d) * torch.randn(1000, d)).sum(dim=-1)
+    print(f"d={d:4d}: raw_std={raw.std():.2f}, scaled_std={(raw / math.sqrt(d)).std():.2f}")
+
+# 3. Check TinyWhisperTransformer cross-attention rows sum to 1.0
+model = TinyWhisperTransformer(n_mels=80, d_model=128, n_heads=4, num_layers=2, vocab_size=64)
+mem = model.encode(torch.randn(1, 80, 100))
+logits, attn = model.decode(torch.tensor([[1, 5, 9, 12]]), mem)
+print("Shapes -> enc:", tuple(mem.shape), "logits:", tuple(logits.shape), "attn:", tuple(attn.shape))
+print("Row sum range:", round(attn.sum(dim=-1).min().item(), 6), "to", round(attn.sum(dim=-1).max().item(), 6))
+```
+
+```output
+Masked weights: [[1.0, 0.0, 0.0], [0.0759, 0.9241, 0.0]]
+Context W @ V:  [[1.0, 0.0], [0.0759, 1.8483]]
+d=  64: raw_std=8.02, scaled_std=1.00
+d=1024: raw_std=31.76, scaled_std=0.99
+Shapes -> enc: (1, 50, 128) logits: (1, 4, 64) attn: (1, 4, 4, 50)
+Row sum range: 1.0 to 1.0
+```
+
+### 2.4 Whisper Scaling & Tensor Shape Contract
+
+Whisper encodes `30`-second chunks (`10 ms` Mel hop → `3,000` frames → `Conv2 stride=2` → `1,500` frames at `20 ms`/step). Special multitask prompt IDs steer language and mode: `<|startoftranscript|>` (`50258`) → `<|en|>/<|hi|>/<|te|>` (`50259` / `50276` / `50303`) → `<|transcribe|>/<|translate|>` (`50359` / `50358`) → `<|notimestamps|>` (`50363`).
+
+| Stage / Parameter | `TinyWhisperTransformer` (`1 s`) | `openai/whisper-tiny` (`30 s`) | `openai/whisper-large-v3` (`30 s`) |
+|---|---|---|---|
+| **Mel Spec Input (`10 ms` hop)** | `[B, 80, 100]` | `[B, 80, 3000]` | `[B, 128, 3000]` |
+| **Conv Stem (`s=1`, `s=2`)** | `[B, 128, 50]` | `[B, 384, 1500]` | `[B, 1280, 1500]` |
+| **Blocks / Heads (`d_head`)** | `2` layers · `4` heads (`32`) | `4` layers · `6` heads (`64`) | `32` layers · `20` heads (`64`) |
+| **Cross-Attention Map** | `[B, 4, U, 50]` | `[B, 6, U, 1500]` | `[B, 20, U, 1500]` |
+| **LM Head Vocab (`V`)** | `64` | `51,865` | `51,866` *(adds Cantonese `yue`)* |
+
+### 2.5 Full CLI Lab
+
+```bash
+uv run python labs/part_02/chapter_05_whisper.py --demo
+```
+
+```output
+Sinusoidal PE shape (30s Enc)    │ (1500, 128)
+Conv1d stem 100 -> Enc frames    │ 100 -> 50
+Generated token trace            │ [1, 2]
+Cross-attention shape (B,H,U,T') │ (1, 4, 1, 50)
+Attention row sum check          │ 1.000000
+```
+
+### 2.6 Technical Accuracy Check — Common Engineering Traps
+
+| Issue | Oversimplification | Technically Precise Reality |
+|---|---|---|
+| **ASR vs. Translation** | "CTC fails on Hindi because Hindi is verb-final" | Monolingual Hindi **ASR** follows spoken order cleanly under CTC. Reordering only happens in **speech translation** (`hi → en`). |
+| **Indic Token Counts** | "3 UTF-8 bytes per char = always 3 tokens" | Byte-level <abbr class="term-tip" tabindex="0" data-term="BPE" data-def="Byte-Pair Encoding — a subword tokenizer that iteratively merges frequent byte or character pairs learned from a training corpus.">BPE</abbr> merges frequent byte sequences! Actual tokens per word depend on the specific trained tokenizer (measure directly in Chapters 7 & 8). |
+| **Silence Hallucinations** | "Whisper always outputs empty text on silence" | Weak web supervision causes phantom phrases (e.g., *"Thank you for watching!"*) over ambient hiss — always gate with **VAD** first (Ch. 3 & 16). |
+| **Streaming Latency** | "Just run Whisper live per word" | Bidirectional 30 s encoders expect chunk boundaries; true sub-`200 ms` turn-taking belongs to streaming **Conformer + RNN-T / TDT** (Ch. 9 & 21). |
+
+<!-- level:intermediate:end -->
+
+<div class="level-teaser" data-teaser-for="advanced">
+  <span><strong>Want the formal variance proof, sinusoidal positional encoding math, and Pre-LN gradient details?</strong> Switch to the Advanced path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="advanced">Open Advanced →</button>
+</div>
+
+<!-- level:advanced:start -->
+
+## 3. Advanced Path — Formal Attention Math & Derivations
+
+**Question this equation answers:** *How do we compute a smooth, differentiable weighted average of Value vectors `V`, scaled so large hidden widths never saturate softmax?* ([Vaswani et al., 2017](https://arxiv.org/abs/1706.03762))
+
+$$\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_k}} + M_{\text{mask}}\right) V$$
+
+| Symbol | Meaning | Shape (Single Head) |
+|---|---|---|
+| $Q$ | Query matrix (what we are searching for) | `[T_q, d_k]` |
+| $K$ | Key matrix (searchable frame tags) | `[T_k, d_k]` |
+| $V$ | Value matrix (payload content to blend) | `[T_k, d_v]` |
+| $d_k$ | Per-head key/query width (`64` in Whisper) | Scalar (`sqrt(64) = 8`) |
+| $M_{\text{mask}}$ | `0` for allowed keys, $-\infty$ for blocked future keys | `[T_q, T_k]` |
+
 <details class="quiz-answer">
-<summary>Formal Detail — Pre-LN Residual Flow, Sinusoidal Frequencies &amp; Variance Scaling Proof</summary>
+<summary>Formal Detail — Variance Scaling Proof, Sinusoidal PE &amp; Pre-LN Gradient Highway</summary>
 <div class="quiz-answer-body">
-
-<p><strong>1. Why $\sqrt{d_k}$ Keeps Variance Fixed:</strong> If $q_r, k_r$ are independent zero-mean unit-variance entries, then $\operatorname{Var}(\sum_{r=1}^{d_k} q_r k_r) = \sum_{r=1}^{d_k} \operatorname{Var}(q_r)\operatorname{Var}(k_r) = d_k$. Dividing by $\sqrt{d_k}$ scales variance back cleanly to $1.0$ regardless of hidden width!</p>
-
-<p><strong>2. Fixed Sinusoidal PE Formula (<code>sinusoidal_positional_encoding</code>):</strong> Across positions $t \in [0, T_{\text{enc}}-1]$ and pairs $i \in [0, d_{\text{model}}/2 - 1]$:</p>
-
+<p><strong>1. Why \(\sqrt{d_k}\) stabilizes variance:</strong> If \(q_r, k_r\) are independent zero-mean unit-variance entries, then \(\operatorname{Var}(\sum_{r=1}^{d_k} q_r k_r) = d_k\). Dividing by \(\sqrt{d_k}\) resets variance to \(1.0\) regardless of head dimension.</p>
+<p><strong>2. Fixed Sinusoidal PE (<code>sinusoidal_positional_encoding</code>):</strong></p>
 $$
 \begin{aligned}
 PE(t, 2i) &= \sin\!\left(\frac{t}{10000^{2i / d_{\text{model}}}}\right), \\
 PE(t, 2i+1) &= \cos\!\left(\frac{t}{10000^{2i / d_{\text{model}}}}\right)
 \end{aligned}
 $$
-
-<p>Because $\sin(\theta + \Delta)$ expands linearly in $\sin(\theta)$ and $\cos(\theta)$, any fixed offset $\Delta t$ corresponds to a clean orthogonal rotation matrix independent of absolute start position.</p>
-
-<p><strong>3. Pre-LN vs. Post-LN Gradient Stability:</strong> Applying <code>LayerNorm</code> before Self-Attention and FFN (<code>x = x + Attn(LN(x))</code>) preserves an unscaled identity skip highway from output loss back to Conv2—training stably without delicate warmup tuning.</p>
-
+<p>Because \(\sin(\theta + \Delta)\) expands linearly in \(\sin(\theta)\) and \(\cos(\theta)\), fixed offsets correspond to linear rotations independent of absolute position.</p>
+<p><strong>3. Pre-LN residual stability:</strong> Applying <code>LayerNorm</code> before attention and FFN (<code>x = x + Attn(LN(x))</code>) preserves an unscaled identity skip path from loss to Conv2.</p>
 </div>
 </details>
 
----
+### 3.1 Why KV-Caching Matters in Autoregressive Decoders
+Without caching, decoding step `u` recomputes attention over every previous token (`O(U²)` total calls for `U` tokens). Caching past `K_{<=u-1}, V_{<=u-1}` makes each new token step read only the new Query `q_u` against cached Keys — crucial for long `200+` token multilingual transcripts!
 
-## 3. Whisper Scaling & Layer-by-Layer Tensor Shape Contracts
-
-Before OpenAI's **Whisper** ([Radford et al., 2022](https://arxiv.org/abs/2212.04356)), academic ASR models often overfit clean audiobook sets (LibriSpeech) and collapsed under web music, channel hiss, or Indian-English accents. Whisper unified `680,000` hours of filtered weak supervision using fixed `30`-second chunks and multitask special tokens ([diagrams/02-whisper.html](../../diagrams/02-whisper.html)):
-
-- **`<|startoftranscript|>`** (`50258`) $\to$ **`<|en|>` / `<|hi|>` / `<|te|>`** (`50259` / `50276` / `50303`) $\to$ **`<|transcribe|>` / `<|translate|>`** (`50359` / `50358`) $\to$ **`<|notimestamps|>`** (`50363`)!
-
-### 3.1 `TinyWhisperTransformer` vs. `whisper-tiny` vs. `whisper-large-v3` Shape Contract
-
-| Stage / Parameter | [`TinyWhisperTransformer`](../../src/speech_ai/phase2_asr/whisper_runner.py) (`1.0 s` demo) | `openai/whisper-tiny` (`30 s`) | `openai/whisper-large-v3` (`30 s`) |
-|---|---|---|---|
-| **Mel Spec Input (`10 ms` hop)** | `[B, 80, 100]` | `[B, 80, 3000]` | `[B, 128, 3000]` |
-| **Conv Stem (`k=3,s=1` + `k=3,s=2`)** | `[B, 128, 50]` (`d_model=128`) | `[B, 384, 1500]` (`d_model=384`) | `[B, 1280, 1500]` (`d_model=1280`) |
-| **Transpose + Sinusoidal PE** | `[B, 50, 128]` | `[B, 1500, 384]` | `[B, 1500, 1280]` |
-| **Encoder Blocks / Heads (`d_head=64`)** | `2` layers · `4` heads (`d_k=32`) | `4` layers · `6` heads (`d_k=64`) | `32` layers · `20` heads (`d_k=64`) |
-| **Decoder Prefix Input (`U` tokens)** | `[B, U, 128]` | `[B, U, 384]` | `[B, U, 1280]` |
-| **Cross-Attention Weight Map** | `[B, 4, U, 50]` | `[B, 6, U, 1500]` | `[B, 20, U, 1500]` |
-| **LM Head Logits (`V`)** | `[B, U, 64]` | `[B, U, 51865]` | `[B, U, 51866]` *(adds Cantonese `yue` token)* |
+<!-- level:advanced:end -->
 
 ---
 
-## 4. Why Whisper Still Needs Engineering Around It
+## 4. Real-World Applications & Research Maturity
 
-Despite zero-shot robustness, Whisper introduces **four concrete real-world traps**:
-1. **Silence Hallucinations:** Because the GPT-style decoder always receives a full `30 s` window, ambient room tone triggers hallucinated YouTube outro phrases (`"Thank you for watching!"`). Always run **VAD gating** first (Chapters 3, 9, and 16).
-2. **Non-Streaming Latency:** Bidirectional encoder self-attention waits for the end of the chunk before starting decoding. True sub-`200 ms` turn-taking belongs to streaming **Conformer + RNN-T** (Chapter 9).
-3. **Byte-Level UTF-8 Indic Token Expansion:** GPT-2 byte-level BPE turns Devanagari and Telugu characters into **3 UTF-8 bytes per character**, inflating generation steps `3×–5×` relative to English (explored numerically in Chapters 7 & 8!).
-4. **`30.0 s` Boundary Splitting:** Slicing recordings blindly every `30 s` truncates mid-word phonemes unless split along VAD silence valleys or merged with WhisperX (Chapter 16).
+<div class="use-case-grid">
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Multilingual</div>
+    <strong>Podcast, Meeting &amp; Video Captions</strong>
+    Whisper's 680k-hour weak supervision shines on noisy real-world recordings, music beds, and punctuation across 99 languages.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Cross-Lingual</div>
+    <strong>Speech-to-Text Translation</strong>
+    Switching one prompt tag (<code>&lt;|translate|&gt;</code>) lets the decoder reorder grammar naturally across language families.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Batch Workflows</div>
+    <strong>Offline Archives &amp; Medical Notes</strong>
+    When waiting a few seconds per clip is fine, encoder–decoder attention delivers strong contextual spelling and formatting.
+  </div>
+</div>
+
+**Research Maturity:**  
+<span class="tier-badge tier-established">Established</span> **Transformer Attention** ([Vaswani et al., 2017](https://arxiv.org/abs/1706.03762)) · <span class="tier-badge tier-established">Established</span> **Whisper AED** ([Radford et al., 2022](https://arxiv.org/abs/2212.04356)) · <span class="tier-badge tier-emerging">Emerging Research</span> **Streaming/Long-form Speech-LLMs** (Chapters 23 & 25)
 
 ---
 
-## 5. Code Walkthrough & Lab Execution
+## 5. Key Terms Glossary
 
-Inspect [`src/speech_ai/phase2_asr/whisper_runner.py`](../../src/speech_ai/phase2_asr/whisper_runner.py) (`sinusoidal_positional_encoding`, `MultiHeadAttention`, `SpeechEncoderLayer`, `SpeechDecoderLayer`, `TinyWhisperTransformer`, and lazy `transcribe_with_whisper`):
-
-```bash
-uv run python labs/part_02/chapter_05_whisper.py --demo
-```
+<dl class="glossary-grid">
+  <div class="glossary-card"><dt>Attention</dt><dd>Soft learned spotlight scoring which audio slices matter most for the current output token.</dd></div>
+  <div class="glossary-card"><dt>Query / Key / Value (Q, K, V)</dt><dd>Search question (<code>Q</code>), searchable frame label (<code>K</code>), and blended content clue (<code>V</code>).</dd></div>
+  <div class="glossary-card"><dt>Causal Mask</dt><dd>Blocks future tokens with <code>−∞</code> so the decoder cannot cheat by reading upcoming answers.</dd></div>
+  <div class="glossary-card"><dt>Cross-Attention</dt><dd>Connects decoder text queries (<code>Q</code>) globally to encoder audio memory (<code>K, V</code>).</dd></div>
+  <div class="glossary-card"><dt>Whisper Prompt Tokens</dt><dd>Special tags (<code>&lt;|hi|&gt;</code>, <code>&lt;|transcribe|&gt;</code>, <code>&lt;|translate|&gt;</code>) steering task and language.</dd></div>
+  <div class="glossary-card"><dt>Hallucination (ASR)</dt><dd>Phantom text generated over silence/noise because autoregressive decoders always expect captions.</dd></div>
+</dl>
 
 ---
 
-## 6. Guided Exercises (Concept → Arithmetic → Code)
+## 6. Guided Exercises (Beginner · Intermediate · Advanced)
 
-1. **Inspect Soft Cross-Attention Weights:** Run `TinyWhisperTransformer.greedy_generate` in `chapter_05_whisper.py --demo` and verify each decoder step's cross-attention row across the `50` encoder frames sums strictly to `1.0`.
-2. **Empirically Verify $\sqrt{d_k}$ Variance:** Draw `1,000` Gaussian vectors $q, k \sim \mathcal{N}(0, I_d)$ at `d = 64` and `d = 1024`. Compare standard deviation of $q \cdot k$ (`8.0` vs. `32.0`) vs. $(q \cdot k)/\sqrt{d}$ (`~1.0`).
-3. **KV-Cache Speedup Analysis:** Why does cached autoregressive decoding reuse past $K_{\le u-1}, V_{\le u-1}$ tensors instead of calling `decode(tokens, enc_hidden)` recomputing $O(u^2)$ attention at step $u$? Estimate total FLOPs for `U = 200` tokens with vs. without KV caching!
+1. <span class="tier-badge tier-beginner">Beginner</span> **Translation Order Check:** Play the Hindi clip above (`"मैंने खाना खाया"`). In your own words, explain why translating it to English requires jumping to the end of the audio before reading the middle — while transcribing it in Hindi does not.
+2. <span class="tier-badge tier-intermediate">Intermediate</span> **Verify Attention Row Sums & Scaling:** Run the Python snippet in Section 2.3 and test replacing `math.sqrt(4)` with `1.0`. Notice how extreme weights sharpen (`softmax` saturation!).
+3. <span class="tier-badge tier-intermediate">Intermediate</span> **Sandbox Exploration:** Toggle `Causal Mask` ON and OFF in the interactive Attention Sandbox above and observe how `Query 0` redistributes probability across keys.
+4. <span class="tier-badge tier-advanced">Advanced</span> **KV-Cache Analysis:** Compute exact Query-Key dot-product counts for `U = 200` tokens with vs. without KV caching, and confirm why `whisper-large-v3` scales memory linearly in `U` per cross-attention layer.
 
 ---
 
 ## 7. Self-Check Quiz (10 Questions With Worked Answers)
 
-1. **Q:** Why can Whisper naturally handle **speech translation** word reordering (translating spoken Hindi `मैंने खाना खाया` into English `"I ate food"`), whereas raw CTC cannot—while monolingual Hindi ASR works cleanly under CTC?  
-   **A:** Monolingual ASR preserves spoken word order and satisfies monotonic alignment, whereas `hi -> en` speech translation requires reordering verb-final clauses relative to the spoken audio; Whisper's decoder cross-attention reads globally across encoder frames in arbitrary order.
+1. **Q:** Why can Whisper naturally handle **speech translation** word reordering (`hi → en`), while monolingual Hindi ASR stays monotonic under CTC?  
+   **A:** Monolingual ASR preserves spoken word order and satisfies monotonic alignment, whereas `hi → en` speech translation reorders verb-final clauses; Whisper's decoder cross-attention reads globally across encoder frames in arbitrary order.
 2. **Q:** Why does `MultiHeadAttention` divide $Q K^\top$ by $\sqrt{d_k}$ before `softmax`?  
    **A:** Variance of a `d_k`-dimensional unit dot product scales as $d_k$; dividing by $\sqrt{d_k}$ stabilizes variance back to `1.0` so `softmax` does not saturate into near-zero gradients.
 3. **Q:** What happens to decoder training if you omit the upper-triangular causal `attn_mask` inside `SpeechDecoderLayer`?  
-   **A:** Token position $u$ peeks directly at ground-truth target token $u+1$ during parallel training, yielding fake `~100%` training accuracy while collapsing completely at inference!
+   **A:** Token position $u$ peeks directly at ground-truth target token $u+1$ during parallel training, yielding fake `~100%` training accuracy while collapsing at inference!
 4. **Q:** How many encoder frames per second leave Whisper's `2× Conv1d` stem on `10 ms` Mel frames?  
-   **A:** Conv2 uses `stride=2`, turning `100` Mel frames/sec into `50` encoder frames/sec (`20 ms` step; `3,000 -> 1,500` over `30 s`).
+   **A:** Conv2 uses `stride=2`, turning `100` Mel frames/sec into `50` encoder frames/sec (`20 ms` step; `3,000 → 1,500` over `30 s`).
 5. **Q:** Why does Whisper fix input audio chunks to `30` seconds with sinusoidal positional encodings?  
    **A:** Uniform `(B, C, 3000)` shapes avoid complex dynamic padding overhead across batches and anchor deterministic `0.02 s` timestamp token predictions across `0..30.00 s`.
 6. **Q:** Why does feeding 25 seconds of fan hiss into Whisper often emit phantom text like `"Thank you for watching!"`?  
-   **A:** Autoregressive weak supervision trained the decoder on web captions where closing subtitles frequently appeared over ambient noise—and Whisper lacks an explicit acoustic blank barrier without VAD gating.
+   **A:** Weak supervision trained the decoder on web captions where closing subtitles appeared over ambient noise — without VAD gating, the decoder hallucinates probable outro phrases.
 7. **Q:** Contrast Encoder Self-Attention vs. Decoder Cross-Attention tensor shapes for `tiny` (`U=20` text tokens, `H=6` heads).  
    **A:** Encoder Self-Attention builds `[B, 6, 1500, 1500]` audio-to-audio weights (`Q=K=V=audio`); Decoder Cross-Attention builds `[B, 6, 20, 1500]` text-to-audio weights (`Q=text, K=V=audio`).
 8. **Q:** Why does `large-v3` increase `num_mel_bins` from `80` to `128` and `vocab_size` from `51,865` to `51,866`?  
-   **A:** `128` Mel channels double spectral detail cleanly (`conv1` input channels `80 -> 128`), and adding Cantonese (`<|yue|>`) increments special language token count by 1.
-9. **Q (Numerical):** Compute the 2-element context vector for row 1 (`weights[1] @ V`) if scaled scores for row 1 equal `[1.0, 1.0, 4.0]` with causal mask `[False, False, True]` and $V = [[2, 0], [0, 4], [9, 9]]$.  
-   **A:** Masking column 2 leaves `[1.0, 1.0]` unmasked, giving exact equal softmax weights `[0.5, 0.5, 0.0]`; thus the context row is `0.5*[2, 0] + 0.5*[0, 4] = [1.0, 2.0]`.
-10. **Q (Numerical):** Compute the size in **MB (`float16`, 2 bytes)** of one single Decoder Cross-Attention map `(B=1, H=20, U=100, T_enc=1500)` inside `whisper-large-v3`!  
-    **A:** Total elements $= 1 \times 20 \times 100 \times 1500 = 3{,}000{,}000$; at `2 bytes` each (`float16`), that single layer's attention matrix uses $6{,}000{,}000\text{ bytes} \approx \mathbf{5.72\text{ MiB}}$ (`6.0 MB`).
+   **A:** `128` Mel channels increase spectral detail (`conv1` input `80 → 128`), and adding Cantonese (`<|yue|>`) increments special language token count by 1.
+9. **Q:** *(Numerical)* Compute the 2-element context vector for row 1 (`weights[1] @ V`) if scaled scores equal `[1.0, 1.0, 4.0]` with causal mask `[False, False, True]` and $V = [[2, 0], [0, 4], [9, 9]]$.  
+   **A:** Masking column 2 leaves `[1.0, 1.0]` unmasked, giving softmax weights `[0.5, 0.5, 0.0]`; context row is `0.5*[2, 0] + 0.5*[0, 4] = [1.0, 2.0]`.
+10. **Q:** *(Numerical)* Compute the size in **MiB (`float16`, 2 bytes)** of one Decoder Cross-Attention map `(B=1, H=20, U=100, T_enc=1500)` inside `whisper-large-v3`.  
+    **A:** Total elements $= 1 \times 20 \times 100 \times 1500 = 3{,}000{,}000$; at `2 bytes` each (`float16`), that single matrix uses $6{,}000{,}000\text{ bytes} \approx \mathbf{5.72\text{ MiB}}$.
 
 ---
 
-## 8. Verified Primary Sources
+> **Chapter Summary & Key Takeaways:**
+> - **Big idea:** Attention replaces rigid frame-by-frame alignment with a soft spotlight (`Query · Key → Value`) that can look anywhere across the recording.
+> - **Why it matters:** Lets the decoder act as a built-in language model *and* reorder phrases during speech translation (`मैंने खाना खाया → "I ate food"`).
+> - **Whisper's trade-off:** Unmatched multilingual robustness on offline chunks, **but** needs VAD gating against hallucinations and is not designed for sub-`200 ms` live turn-taking.
+> - **Go deeper:** Switch to **Intermediate** for the `2×3` heatmap & Python demo, or **Advanced** for the variance proof, sinusoidal PE math, and KV-cache analysis.
 
+## 8. Further Reading & Verified Research Sources
+
+**Accessible Tutorials & Courses (Beginner–Intermediate):**
+- [Hugging Face Transformers Audio & ASR Docs](https://huggingface.co/docs/transformers/tasks/asr) — Practical `WhisperForConditionalGeneration` workflows (`huggingface-transformers-docs`)
+
+**Primary Research Papers (Advanced):**
 - [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) — Multi-head scaled dot-product attention & sinusoidal PE (`vaswani-2017`)
 - [Listen, Attend and Spell (Chan et al., 2016)](https://arxiv.org/abs/1508.01211) — First end-to-end AED neural speech recognizer (`chan-las-2016`)
-- [Robust Speech Recognition via Large-Scale Weak Supervision (Radford et al., 2022)](https://arxiv.org/abs/2212.04356) — Whisper architecture, weak supervision, & multitask prompting (`whisper-2022`)
-- [Hugging Face Transformers Audio & ASR Docs](https://huggingface.co/docs/transformers/tasks/asr) — Production `WhisperForConditionalGeneration` API (`huggingface-transformers-docs`)
+- [Robust Speech Recognition via Large-Scale Weak Supervision (Radford et al., 2022)](https://arxiv.org/abs/2212.04356) — Whisper architecture, weak supervision & multitask prompting (`whisper-2022`)

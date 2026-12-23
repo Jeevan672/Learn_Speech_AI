@@ -1,38 +1,42 @@
 # Chapter 21 — Token-and-Duration Transducers (TDT): Frame-Skipping Streaming ASR
 
-> **Chapter Goal:** Understand *why* modern streaming speech recognizers wasted most of their effort stepping through silence one frame at a time, how **Token-and-Duration Transducers (TDT)** skip straight over steady vowels and pauses safely, when to choose TDT over CTC, RNN-T, or Whisper in real products, and how to build and test `TDTJointNetwork` in Python (`labs/part_06/chapter_21_tdt.py`).  
-> **Code Module:** [`src/speech_ai/phase6_frontier/tdt.py`](../../src/speech_ai/phase6_frontier/tdt.py)  
-> **Architecture Diagram:** [`diagrams/09-tdt.html`](../../diagrams/09-tdt.html)  
-> **Interactive Notebook:** [`notebooks/06_frontier_speech_llms.ipynb`](../../notebooks/06_frontier_speech_llms.ipynb)
+> **Chapter Goal:** Understand *why* classic streaming speech recognizers spend extra decoder evaluations stepping through steady sounds and pauses one frame at a time, how **Token-and-Duration Transducers (TDT)** skip straight over redundant frames safely, where TDT's savings and accuracy trade-offs really lie, and how to build, test, and verify `TDTJointNetwork` in Python (`labs/part_06/chapter_21_tdt.py`).  
+> **Code Module:** [`src/speech_ai/phase6_frontier/tdt.py`](../../src/speech_ai/phase6_frontier/tdt.py) · **CLI Lab:** [`labs/part_06/chapter_21_tdt.py`](../../labs/part_06/chapter_21_tdt.py) · **Diagram:** [`diagrams/09-tdt.html`](../../diagrams/09-tdt.html) · **Notebook:** [`notebooks/06_frontier_speech_llms.ipynb`](../../notebooks/06_frontier_speech_llms.ipynb)
 
 ---
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
+By the end of Chapter 21, you will be able to:
 
-1. **Explain in your own words** why classic streaming speech recognizers waste most of their work on repeated sounds and pauses.
-2. **Trace the evolution** from CTC (`2006`) to RNN-T (`2012`) to TDT (`2023`) using visual diagrams—and tell which problem each generation solved.
-3. **Read and verify** both rules of the TDT transition grid—especially why silence (`<blank>`) must never stay stuck at step `0`.
-4. **Understand the intuition behind TDT's math** (with every symbol defined in plain English), plus explore the optional worked `3×3` calculation table whenever you want full rigor.
-5. **Run a reproducible Python experiment** comparing `d_max = 0, 2, 4`, and recognize when TDT is the right (or wrong) choice for real-world products.
+1. **Beginner:** Explain in plain English how a <abbr class="term-tip" tabindex="0" data-term="TDT" data-def="Token-and-Duration Transducer — a streaming speech recognizer that predicts both the next output symbol and how many audio frames to jump ahead before checking again.">TDT</abbr> improves on <abbr class="term-tip" tabindex="0" data-term="CTC" data-def="Connectionist Temporal Classification — a frame-by-frame speech alignment loss that outputs a symbol or blank on every audio slice without a text-history network.">CTC</abbr> (`2006`) and <abbr class="term-tip" tabindex="0" data-term="RNN-T" data-def="Recurrent Neural Network Transducer — adds a text-history prediction network to CTC-style streaming ASR, but steps forward only one audio frame at a time.">RNN-T</abbr> (`2012`), read the golden rule forbidding `(<blank>, d=0)`, and recognize when TDT helps—or hurts—real products.
+2. **Intermediate:** Trace `TDTJointNetwork`'s factored token and duration heads, run verified PyTorch code checking `d_max = 0` RNN-T parity and blank `d = 0` masking, and distinguish **joint-network step reductions** from **end-to-end wall-clock speedups**.
+3. **Advanced:** Derive the factored log-space lattice loss `tdt_loss_from_scratch`, explain how under-normalization penalty $\sigma$ biases paths toward larger jumps, and verify the exact `3×3` DP hand-trace (`-log P = 0.7498`).
+
+---
 
 > **A Real-World Moment:**
 > Imagine sitting in a noisy railway station or calling a bank helpline with **live captions** running on your phone. Someone says: *"Your train... hmmm... arrives at... platforrrrrm four."* Over 8 seconds, maybe 8 words are spoken—yet there are long pauses, hesitation hums, and stretched vowels in between.
 >
-> Behind the scenes, an older streaming recognizer checks its neural decoder **every 40 milliseconds**—asking 200 times in a row: *"Did a new letter start yet? Nope. Yet? Nope. Yet? Nope."* On a phone, that burns battery and adds lag. On a cloud server handling 50,000 calls a minute, that wastes real GPU money answering *"nothing new"* over and over.
+> Behind the scenes, an older streaming recognizer checks its neural decoder **every 40 milliseconds**—asking 200 times in a row: *"Did a new letter start yet? Nope. Yet? Nope. Yet? Nope."* On a phone, that redundant decoder work burns battery and adds lag. On a cloud server handling thousands of concurrent calls, it wastes GPU capacity answering *"nothing new"* over and over.
+
+> **Why This Problem Matters:**
+> In Chapter 9, **RNN-T** solved CTC's biggest blind spot by adding a text-history network (*"remember what you just wrote"*). Yet RNN-T still advanced audio time by only **one frame per blank decision**—no matter how long a pause or steady vowel lasted. TDT was introduced by Xu et al. (2023) to let the transducer **decide how far to step forward**, cutting redundant decoder calls on stretches where nothing new is happening.
 
 > **In Plain English (No Math Needed):**
 > Think of TDT as upgrading an impatient helper into a **smart listener**:
 > - **Old helper (RNN-T):** Taps your shoulder every single beat to ask *"new letter yet?"* — even while you're holding *"aaaah"* or taking a breath.
 > - **New helper (TDT):** Answers **two quick questions in one glance**: **(1) What did you hear?** and **(2) How many beats can we jump ahead before checking again?**
-> - **Why it matters:** By jumping straight across steady vowels and quiet pauses, TDT stays just as accurate on live speech while cutting redundant decoder work dramatically—saving battery, latency, and server cost.
+> - **The honest catch:** Skipping ahead only saves work in the **decoder**, not the acoustic encoder—and if a model guesses *too big* a jump during fast speech, it can clip short syllables. Speedups depend on speaking pace, silence, and hardware, never a fixed guarantee.
+
+> **Everyday Analogy:**
+> Imagine proofreading a **picture book** where most pages are blank spacers or hold the same calm background scene. An **RNN-T reader** stops to announce *"still blank"* on every single spacer page. A **TDT reader** glances ahead, says *"next 4 pages are blank—jumping straight to page 7,"* and keeps reading!
 
 ---
 
-## 1. Why Does This Problem Matter? (The Evolution of Streaming ASR)
+## 1. The Evolution of Streaming Speech Alignment
 
-To understand why TDT was invented in 2023, it helps to meet its two grandparents first. Every generation kept what worked from the previous one and removed one frustrating bottleneck.
+Every generation of streaming speech recognition kept what worked from the previous one and tackled one bottleneck:
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 226" role="img" aria-labelledby="fig-ch21-evo-title fig-ch21-evo-desc" xmlns="http://www.w3.org/2000/svg">
@@ -67,31 +71,17 @@ To understand why TDT was invented in 2023, it helps to meet its two grandparent
   <text class="ef-mono" x="682" y="154" text-anchor="middle">Grammar memory: Yes</text>
   <text class="ef-mono" x="682" y="174" text-anchor="middle">Skip silence: Yes (+d steps)</text>
 </svg>
-<figcaption><strong>Figure 21.1 — Three Generations of Streaming Speech Recognition:</strong> CTC introduced blank-based alignment without a text memory; RNN-T added a text memory for better accuracy; TDT kept that accuracy and added multi-frame duration jumps to cut redundant work.</figcaption>
+<figcaption><strong>Figure 21.1 — Three Generations of Streaming Speech Recognition:</strong> CTC introduced blank-based alignment without a text memory; RNN-T added a text memory for better linguistic modeling; TDT kept that structure and added learned duration jumps to reduce redundant decoder evaluations.</figcaption>
 </figure>
 
-Here is the everyday bottleneck TDT solves. Suppose a speaker records a **4-second sentence** that turns into **100 tiny audio slices** (each slice is `40 ms` long) containing just **12 word pieces**.
+### 1.1 Before vs. After on the Same 10-Frame Audio Clip
 
-With classic **RNN-T**, the decoder advances time by only **1 slice at a time**. Even if a speaker stretches out an *"aaaah"* for 10 slices or pauses quietly for 15 slices, RNN-T still runs its decoder again on every single one of those 100 slices, plus 12 more times to actually print the word pieces—**112 decoder calls** to write 12 pieces!
-
-That is like flipping through a picture book where 88 pages are blank, yet insisting on stopping to read *"still blank"* out loud on every single page.
-
----
-
-## 2. Seeing the Difference: RNN-T vs. TDT on the Same Audio Clip
-
-Before looking at any neural network or formula, compare RNN-T and TDT side-by-side on one tiny **10-frame audio clip**:
-
-- Frames `0, 1, 2` contain the sound **`"a"`** (3 slices long).
-- Frames `3, 4, 5, 6` are a **quiet pause** (4 slices long).
-- Frames `7, 8, 9` contain the sound **`"b"`** (3 slices long).
-
-Watch how many times each decoder has to stop and think:
+Compare classic RNN-T and TDT side-by-side on one tiny **10-frame audio clip** (where frames `0, 1, 2` are `"a"`, frames `3, 4, 5, 6` are silence, and frames `7, 8, 9` are `"b"`):
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 278" role="img" aria-labelledby="fig-ch21-tl-title fig-ch21-tl-desc" xmlns="http://www.w3.org/2000/svg">
   <title id="fig-ch21-tl-title">Before and After Timeline: RNN-T 12 Steps vs TDT 3 Jumps</title>
-  <desc id="fig-ch21-tl-desc">Top row shows RNN-T visiting all 10 frames sequentially (12 total joint-network calls, 0 skipped). Bottom row shows TDT with d_max=4 emitting a and jumping 3 frames, skipping the 4-frame pause in one blank jump, and emitting b and jumping 3 frames (3 total calls, 7 of 10 frames skipped, 4.00x fewer calls).</desc>
+  <desc id="fig-ch21-tl-desc">Top row shows RNN-T visiting all 10 frames sequentially (12 total joint-network calls, 0 skipped). Bottom row shows TDT with d_max=4 emitting a and jumping 3 frames, skipping the 4-frame pause in one blank jump, and emitting b and jumping 3 frames (3 total calls, 7 of 10 frames skipped, 4.00x fewer joint-network calls).</desc>
   <defs>
     <marker id="tl21-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" class="ef-arrow-accent"/></marker>
   </defs>
@@ -126,26 +116,14 @@ Watch how many times each decoder has to stop and think:
   <rect class="ef-card-accent" x="546" y="200" width="68" height="36" rx="5"/><text class="ef-mono" x="580" y="222" text-anchor="middle">7: "b"</text>
   <rect class="ef-card" x="620" y="200" width="68" height="36" rx="5" opacity="0.42"/><text class="ef-mono" x="654" y="222" text-anchor="middle" opacity="0.65">8 skip</text>
   <rect class="ef-card" x="694" y="200" width="68" height="36" rx="5" opacity="0.42"/><text class="ef-mono" x="728" y="222" text-anchor="middle" opacity="0.65">9 skip</text>
-  <text class="ef-body" x="28" y="254">Same exact transcript ["a", "b"], evaluated in just 3 smart steps (matching Section 5's Python run!).</text>
+  <text class="ef-body" x="28" y="254">Same exact transcript ["a", "b"], evaluated in just 3 joint-network steps (synthetic clip from Section 2.4).</text>
 </svg>
-<figcaption><strong>Figure 21.2 — Before vs. After on the Same 10-Frame Audio Clip:</strong> Classic RNN-T checks every single frame (<code>12</code> total joint-network calls). TDT emits <code>"a"</code> and jumps <code>3</code> frames, skips the <code>4</code>-frame pause with one blank jump, and emits <code>"b"</code> and exits—cutting joint-network calls from <code>12</code> down to <code>3</code>.</figcaption>
+<figcaption><strong>Figure 21.2 — Before vs. After on the Same 10-Frame Synthetic Clip:</strong> Classic RNN-T checks every single frame (<code>12</code> joint-network calls). TDT emits <code>"a"</code> and jumps <code>3</code> frames, skips the <code>4</code>-frame pause with one blank jump, and emits <code>"b"</code> and exits—reducing <em>joint-network calls</em> from <code>12</code> down to <code>3</code> (note: the acoustic encoder still processes all 10 frames!).</figcaption>
 </figure>
 
-Look at what happened: **both decoders produced the exact same transcript `["a", "b"]`**. Nothing about the spoken audio changed—TDT simply refused to waste work checking the 7 quiet or steady frames it already knew belonged to `"a"`, the pause, and `"b"`.
+### 1.2 Inside TDT: Two Small Questions Instead of One Giant Table
 
----
-
-## 3. How TDT Works Step by Step
-
-TDT is surprisingly simple under the hood. It uses the exact same three-part skeleton as RNN-T, with **one small split** at the end:
-
-1. **The Acoustic Encoder ("The Ears"):** Reads incoming audio and produces one compact summary vector per `40 ms` audio slice (`Conformer` or similar encoder).
-2. **The Prediction Network ("The Memory"):** Looks at the words or letters already written so far—just like a mini language model remembering *"after 'New', maybe 'York' or 'Delhi' is likely."*
-3. **The Joint Network ("The Decision Maker"):** Combines what it hears right now with what it has already written into one shared summary thought.
-4. **Two Parallel Output Heads (TDT's Big Trick!):** Instead of stuffing every `(token, duration)` pair into one gigantic table, TDT asks **two independent small questions** from that same shared thought:
-   - **Token Head:** *"Which symbol did I hear right now?"* (a real letter/subword, or `<blank>` for silence/pause).
-   - **Duration Head:** *"How many audio slices should I jump forward?"* (`0, 1, 2, ..., d_max`).
-5. **Jump & Repeat:** Move the audio pointer forward by the predicted duration, update text memory *only* if a real token was emitted, and stop once the pointer passes the end of the clip.
+TDT keeps RNN-T's exact three-part skeleton—**Audio Encoder** (*the ears*), **Prediction Network** (*the memory*), and **Joint Layer** (*the shared thought*)—and simply splits the final output layer into **two small parallel heads**:
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 206" role="img" aria-labelledby="fig-ch21-tdt-title fig-ch21-tdt-desc" xmlns="http://www.w3.org/2000/svg">
@@ -190,14 +168,12 @@ TDT is surprisingly simple under the hood. It uses the exact same three-part ske
   <text class="ef-title" x="722" y="154" text-anchor="middle">Emit + Jump d ≥ 0</text>
   <text class="ef-mono" x="722" y="171" text-anchor="middle">t += d, u += 1</text>
 </svg>
-<figcaption><strong>Figure 21.3 — Inside <code>TDTJointNetwork</code>:</strong> One shared layer feeds two tiny independent output heads—for a 4,096-token vocabulary and 5 durations (<code>0..4</code>), TDT predicts only <code>4,096 + 5 = 4,101</code> scores instead of <code>4,096 × 5 = 20,480</code> combined pairs (nearly <code>5×</code> smaller output layer!).</figcaption>
+<figcaption><strong>Figure 21.3 — Inside <code>TDTJointNetwork</code>:</strong> One shared hidden vector feeds two separate heads—for a <code>4,096</code>-token vocabulary and <code>5</code> durations (<code>0..4</code>), TDT predicts <code>4,096 + 5 = 4,101</code> scores instead of <code>4,096 × 5 = 20,480</code> combined pairs. This is a deliberate <em>factorization assumption</em> chosen for parameter efficiency.</figcaption>
 </figure>
 
-### 3.1 The One Golden Rule (Why Blanks Can Never Jump `0`)
+### 1.3 The One Golden Rule (Why Blanks Can Never Jump `0`)
 
-Think of yourself playing a board game with two axes: moving **down** advances time in the audio recording (`t`), and moving **right** writes the next letter of your transcript (`u`).
-
-Every move must make real progress toward the finish line! Figure 21.4 shows the difference between **safe moves** and the **one forbidden trap**:
+On the decoding grid, moving **down** advances time in the audio recording (`t`), and moving **right** writes the next symbol of the transcript (`u`). Every move must make real forward progress:
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 202" role="img" aria-labelledby="fig-ch21-rule-title fig-ch21-rule-desc" xmlns="http://www.w3.org/2000/svg">
@@ -233,113 +209,108 @@ Every move must make real progress toward the finish line! Figure 21.4 shows the
   <text class="ef-title" x="676" y="138" text-anchor="middle">✓ (Ø, d ≥ 1) Safe Skip</text>
   <text class="ef-body" x="676" y="158" text-anchor="middle">Moves down to (t + d, u)</text>
 </svg>
-<figcaption><strong>Figure 21.4 — The Golden Rule of the TDT Grid:</strong> Emitting a real token with <code>d = 0</code> is totally fine (it advances text <code>u → u+1</code> to emit rapid consonant clusters or two short subwords inside one <code>40 ms</code> slice). Emitting <code>&lt;blank&gt;</code> with <code>d = 0</code> would keep you standing at the exact same spot <code>(t, u)</code> forever—so both training and decoding forbid it.</figcaption>
+<figcaption><strong>Figure 21.4 — The Golden Rule of the TDT Grid:</strong> Emitting a real token with <code>d = 0</code> is allowed (it advances text <code>u → u+1</code> for rapid bursts inside one <code>40 ms</code> frame). Emitting <code>&lt;blank&gt;</code> with <code>d = 0</code> would stand still at <code>(t, u)</code> forever—so training omits those edges and greedy decoding masks <code>d = 0</code> on blanks.</figcaption>
 </figure>
+
+### 1.4 Real-World Use Cases & Choosing the Right Streaming Model
+
+<div class="use-case-grid">
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Mobile &amp; Edge</div>
+    <strong>On-Device Voice Keyboards</strong>
+    Can lower decoder CPU/battery work when users pause between phrases, though the acoustic encoder still runs on every audio chunk.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Live Telephony</div>
+    <strong>Multilingual Call Centers (EN/HI/TE)</strong>
+    Useful on hesitation-heavy calls; tune `d_max` carefully per language so fast Hindi or Telugu syllables are never skipped over.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">High Throughput</div>
+    <strong>Batch Meeting &amp; Podcast ASR</strong>
+    Skipping long silent segments cuts total joint-network evaluations per hour; real GPU wall-clock gains depend on encoder vs. decoder cost share.
+  </div>
+</div>
+
+| Your Goal | Best Choice | Why |
+|---|---|---|
+| Fast **live streaming ASR** where decoder steps dominate | **TDT** *(this chapter)* | Retains RNN-T's text-history network while reducing redundant joint-network steps. |
+| Simplest baseline with tiny code footprint | **CTC** *(Ch. 4)* | No prediction network or duration head; straightforward frame-wise alignment. |
+| Existing legacy pipeline already tuned on RNN-T | **RNN-T** *(Ch. 9)* | Drop-in compatibility (`TDT` with `d_max=0` matches RNN-T loss exactly). |
+| **Offline batch transcription** + translation across languages | **Whisper** *(Ch. 5)* | Processes 30-second chunks offline with rich punctuation & prompt control. |
+
+**Research Maturity:** <span class="tier-badge tier-established">Established</span> CTC &amp; RNN-T · <span class="tier-badge tier-established">Production-Adopted</span> TDT ([Xu et al., 2023](https://arxiv.org/abs/2304.06795)) · <span class="tier-badge tier-emerging">Emerging</span> Adaptive/confidence-calibrated multi-frame skipping &amp; unified speech-LLM transducers.
+
+<div class="level-teaser" data-teaser-for="intermediate">
+  <span><strong>Ready to see the transition rules, verified PyTorch code, blank masking, and parameter sweeps?</strong> Switch to the Intermediate path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="intermediate">Open Intermediate →</button>
+</div>
+
+<!-- level:intermediate:start -->
+
+## 2. Intermediate Path — Transition Rules, Code & Accuracy Checks
+
+### 2.1 Exact Legal Transition Table
 
 | Emission Type | Allowed Durations | Destination State | Why This Rule Exists |
 |---|---|---|---|
-| **Non-blank token $y_u$** ($u < U$) | **$d \in \{0, 1, \dots, D_{\max}\}$** | $(t + d,\; u + 1)$ (or finish if $t + d \ge T, u + 1 = U$) | $d = 0$ lets the model output multiple rapid tokens inside one `40 ms` slice; $d \ge 1$ skips over the token's spoken length. |
-| **Blank symbol $\varnothing$** | **$d \in \{1, \dots, D_{\max}\}$** (`d = 0` forbidden!) | $(t + d,\; u)$ (or finish if $t + d \ge T, u = U$) | Allowing $(\varnothing, d=0)$ creates an infinite self-loop $(t, u) \to (t, u)$ consuming neither audio time nor text. |
-| **RNN-T Special Case ($D_{\max} = 0$)** | Token: $d = 0$; Blank: $d = 1$ | $(t, u+1)$ for token; $(t+1, u)$ for blank | Collapses TDT mathematically bit-for-bit onto classic RNN-T (`diff < 1e-6`). |
+| **Non-blank token $y_u$** ($u < U$) | **$d \in \{0, 1, \dots, D_{\max}\}$** | $(t + d,\; u + 1)$ (or exit if $t + d \ge T, u + 1 = U$) | $d = 0$ lets the model emit rapid token bursts inside one slice; $d \ge 1$ skips over the token's spoken length. |
+| **Blank symbol $\varnothing$** | **$d \in \{1, \dots, D_{\max}\}$** (`d = 0` omitted!) | $(t + d,\; u)$ (or exit if $t + d \ge T, u = U$) | Allowing $(\varnothing, d=0)$ creates an infinite self-loop $(t, u) \to (t, u)$ consuming neither audio nor text. |
+| **RNN-T Special Case ($D_{\max} = 0$)** | Token: $d = 0$; Blank: $d = 1$ | $(t, u+1)$ for token; $(t+1, u)$ for blank | Collapses `tdt_loss_from_scratch` mathematically onto classic RNN-T (`diff = 0.00e+00`). |
 
----
+### 2.2 Try It in Python (Expected Output Verified)
 
-## 4. The Math Under the Hood (Intuition First + Variable Dictionary)
+Notice all three critical checks in this snippet: **(1)** factored vs. Cartesian parameter savings, **(2)** exact `d_max = 0` parity with `rnnt_loss_from_scratch`, and **(3)** how `d = 0` stays inside the duration `softmax` denominator during training even though `(blank, d=0)` is omitted from the transition graph.
 
-If you are reading in **Simple** mode, feel free to glance at the **Variable Dictionary** below and skip straight to Section 5's Python demo. Flip to **Full Math** (or click any button) whenever you want the exact equations.
+```python
+import torch
+from speech_ai.phase2_asr.streaming import rnnt_loss_from_scratch
+from speech_ai.phase6_frontier.tdt import TDTJointNetwork, tdt_loss_from_scratch
 
-First, every symbol in one plain-English table:
+# 1. Factored vs Cartesian output head parameter counts (joint_dim=640, V=8192, d_max=4)
+joint_dim, vocab_size, d_max = 640, 8192, 4
+factored = (joint_dim + 1) * (vocab_size + d_max + 1)
+cartesian = (joint_dim + 1) * (vocab_size * (d_max + 1))
+print(f"Factored params:  {factored:,} ({factored * 4 / 1e6:.1f} MB FP32)")
+print(f"Cartesian params: {cartesian:,} ({cartesian * 4 / 1e6:.1f} MB FP32)")
+print(f"Size ratio:       {cartesian / factored:.3f}x smaller head")
 
-| Symbol | Plain-English Meaning | Example Value |
-|---|---|---|
-| $t$ and $T$ | Current audio slice index and total slices in the clip | `t = 0..9` (`T = 10`) |
-| $u$ and $U$ | How many tokens we've written so far and total target tokens | `u = 0..2` (`U = 2`) |
-| $v$ | A candidate output symbol (a letter, subword, or `<blank>`) | `'a'`, `'b'`, or `Ø` |
-| $d$ and $D_{\max}$ | How many frames to jump forward, and the biggest allowed jump | `d ∈ {0, 1, 2, 3, 4}` |
-| $z_{t,u}$ | The shared "thought vector" combining audio slice $t$ and text history $u$ | `[640]` numbers |
-| $P_T(v \mid t, u)$ | Probability that symbol $v$ was spoken at `(t, u)` | `0.80` for `'a'` |
-| $P_D(d \mid t, u)$ | Probability of skipping $d$ frames at `(t, u)` | `0.70` for `d = 2` |
-| $\sigma$ | Tiny optional penalty encouraging bigger jumps instead of slow baby steps | `0.00` to `0.05` |
+# 2. Verify D_max=0 TDT collapses mathematically to classic RNN-T
+torch.manual_seed(7)
+B, T, U, V = 1, 5, 3, 8
+enc = torch.randn(B, T, 16)
+pred = torch.randn(B, U + 1, 16)
+joint = TDTJointNetwork(enc_dim=16, pred_dim=16, joint_dim=12, vocab_size=V, d_max=0)
+tok_logits, dur_logits = joint(enc, pred)
+targets = torch.tensor([[1, 2, 3]])
+t_lens, u_lens = torch.tensor([T]), torch.tensor([U])
 
-**Question the core equation answers:** *"How likely is it that the model emits symbol $v$ AND skips $d$ frames right now?"* Because TDT treats those two answers as conditionally independent given the shared thought $z_{t,u}$, you simply **multiply** the two probabilities:
+l_tdt = tdt_loss_from_scratch(tok_logits, dur_logits, targets, t_lens, u_lens, blank_id=0, sigma=0.0)
+l_rnnt = rnnt_loss_from_scratch(tok_logits, targets, t_lens, u_lens, blank_id=0)
+print(f"D_max=0 -> L_TDT={l_tdt.item():.6f}, L_RNNT={l_rnnt.item():.6f}, diff={abs(l_tdt - l_rnnt).item():.2e}")
 
-$$
-\begin{aligned}
-P(v, d \mid t, u) &= P_T(v \mid t, u) \cdot P_D(d \mid t, u), \\
-P_T &= \operatorname{softmax}(W_T z_{t,u}), \\
-P_D &= \operatorname{softmax}(W_D z_{t,u})
-\end{aligned}
-$$
+# 3. Blank d=0 stays in duration softmax denom even though (blank, d=0) is omitted from DAG
+dur_probs = torch.softmax(torch.tensor([5.0, 0.0, 0.0]), dim=-1)
+print(f"Blank dur probs (d=0,1,2): {[round(p, 4) for p in dur_probs.tolist()]} (DAG keeps d=1,2 -> mass={dur_probs[1:].sum().item():.4f})")
+```
 
-<details class="quiz-answer">
-<summary>Optional Advanced Math — Why Tiny Penalty \(\sigma\) Nudges Bigger Jumps &amp; Keeps Probabilities Valid</summary>
-<div class="quiz-answer-body">
-<p>In log space with under-normalization constant \(\sigma \ge 0\) (<a href="https://arxiv.org/abs/2304.06795">Xu et al., 2023</a>):</p>
-\[\begin{aligned}
-\log P'_T(v \mid t, u) &= \operatorname{log\_softmax}\!\bigl(h_T(t,u)\bigr)_v - \sigma, \\
-\log P_D(d \mid t, u) &= \operatorname{log\_softmax}\!\bigl(h_D(t,u)\bigr)_d
-\end{aligned}\]
-<p>Setting small \(\sigma \in [0.02, 0.05]\) subtracts \(\sigma\) from <em>every</em> step along a path of length \(L\), giving a total log-penalty of \(-L\sigma\). Longer step-by-step blank chains suffer larger cumulative penalties than single multi-frame jumps (\(d \ge 2\)), biasing gradient descent toward aggressive frame skipping without corrupting token calibration!</p>
-<p>Furthermore, because excluding \((\varnothing, d=0)\) and terminating overshoot edges cleanly at \(t + d \ge T\) leaves total outgoing probability from every active cell \((t, u)\) strictly \(\le 1 - P_T(\varnothing \mid t, u) P_D(0 \mid t, u) \le 1\), total probability across all valid terminating alignments is guaranteed \(\le 1\) (\(\mathcal{L}_{\text{TDT}} \ge 0\)) with no cyclic edges.</p>
-</div>
-</details>
+```output
+Factored params:  5,254,277 (21.0 MB FP32)
+Cartesian params: 26,255,360 (105.0 MB FP32)
+Size ratio:       4.997x smaller head
+D_max=0 -> L_TDT=16.219982, L_RNNT=16.219982, diff=0.00e+00
+Blank dur probs (d=0,1,2): [0.9867, 0.0066, 0.0066] (DAG keeps d=1,2 -> mass=0.0133)
+```
 
-### 4.1 Worked Numerical Hand-Trace: `3 × 3` Frame-Skipping TDT DP Lattice
+### 2.3 Full CLI Lab
 
-Let us hand-compute [`tdt_loss_from_scratch`](../../src/speech_ai/phase6_frontier/tdt.py) on a tiny $T = 3$ frame (`t = 0, 1, 2`), $U = 2$ target `['a', 'b']` (`tgt = [1, 2]`, `blank_id = 0`), $D_{\max} = 2$ ($\mathcal{D} = \{0, 1, 2\}$), $\sigma = 0.0$ lattice:
-
-- **Acoustic Cue at `t = 0, u = 0`:** Model strongly hears `'a'` lasting **`2` frames**: $P_T = [0.1_{\varnothing}, 0.8_a, 0.1_b]$, $P_D = [0.1_0, 0.2_1, 0.7_2]$.
-  Notice its token+duration transition weight for `('a', d=2)` is $0.8 \times 0.7 = \mathbf{0.5600}$ ($\log = -0.5798$), jumping directly across `t = 1` straight into `(2, 1)`!
-- **At `(0, 1)`:** $P_T = [0.5, 0.1, 0.4]$, $P_D = [0.2, 0.5, 0.3]$.
-- **At `(2, 1)`:** After skipping `t = 1`, model strongly hears final token `'b'` lasting **`1` frame** (`t = 2 -> 3 = T`): $P_T = [0.1_{\varnothing}, 0.1_a, 0.8_b]$, $P_D = [0.2_0, 0.6_1, 0.2_2]$. Transition weight for `('b', d=1)` exiting audio cleanly is $0.8 \times 0.6 = \mathbf{0.4800}$ ($\log = -0.7340$).
-- **All other `(t, u)` background cells:** $P_T = [0.5_{\varnothing}, 0.25_a, 0.25_b]$, $P_D = [0.2_0, 0.5_1, 0.3_2]$.
-
-Trace active probabilities $\exp(\alpha(t, u))$ in row-major DAG order (`t = 0, 1, 2`; `u = 0, 1, 2`):
-
-| Cell `(t, u)` | All Valid Incoming Paths (Non-blank `d >= 0`, Blank `d >= 1`) | Exact $\exp(\alpha)$ | Log $\alpha(t, u)$ |
-|---|---|---|---|
-| **`(0, 0)`** | Start state | `1.0000` | `0.0000` |
-| **`(0, 1)`** | From `(0,0)` via `('a', d=0)`: $1.0 \times (0.8 \times 0.1)$ | `0.0800` | `-2.5257` |
-| **`(0, 2)`** | From `(0,1)` via `('b', d=0)`: $0.08 \times (0.4 \times 0.2)$ | `0.0064` | `-5.0515` |
-| **`(1, 0)`** | From `(0,0)` via `(Ø, d=1)`: $1.0 \times (0.1 \times 0.2)$ (`d=0` blank forbidden!) | `0.0200` | `-3.9120` |
-| **`(1, 1)`** | `(0,0)` via `('a', d=1)` (`0.1600`) + `(0,1)` via `(Ø, d=1)` (`0.0200`) + `(1,0)` via `('a', d=0)` (`0.0010`) | `0.1810` | `-1.7093` |
-| **`(1, 2)`** | `(0,1)` via `('b', d=1)` (`0.0160`) + `(0,2)` via `(Ø, d=1)` (`0.0016`) + `(1,1)` via `('b', d=0)` (`0.0090`) | `0.0266` | `-3.6250` |
-| **`(2, 0)`** | `(0,0)` via `(Ø, d=2)` (`0.0700`) + `(1,0)` via `(Ø, d=1)` (`0.0050`) | `0.0750` | `-2.5903` |
-| **`(2, 1)`** | `(0,0)` via `('a', d=2)` (**`0.5600`**!) + `(1,1)` blank `d=1` (`0.0452`) + `(0,1)` blank `d=2` (`0.0120`) + others (`0.0062`) | **`0.6235`** | `-0.4724` |
-| **`(2, 2)`** | `(2,1)` via `('b', d=0)` (`0.0998`) + `(1,1)` via `('b', d=1)` (`0.0226`) + `(0,1)` via `('b', d=2)` (`0.0096`) + `(1,2)` (`0.0067`) + `(0,2)` (`0.0010`) | `0.1396` | `-1.9689` |
-
-**Terminal Accumulation at `(T=3, U=2)`:** Summing every valid exit where $t + d \ge 3$ reaches `u = 2`:
-- Direct frame-skip exit `(2, 1) --('b', d=1)--> (3, 2)`: $0.6235 \times 0.4800 = \mathbf{0.2993}$ (`log = -1.2064`)
-- Multi-frame exit `(2, 1) --('b', d=2)--> (>=3, 2)`: $0.6235 \times (0.8 \times 0.2) = \mathbf{0.0998}$
-- Terminal blanks from `(2, 2)`: $(d=1 \to 0.0349)$ $+ (d=2 \to 0.0209)$ $= \mathbf{0.0558}$
-- Early `d=2` exits from `t = 1`: `(1,1)` token `'b'` `d=2` (`0.0136`) + `(1,2)` blank `d=2` (`0.0040`) = `0.0176`
-- **Total alignment probability:** $P(y \mid x)$ $= 0.2993 + 0.0998$ $+ 0.0558 + 0.0176$ $= \mathbf{0.4725}$ $\implies \mathcal{L}_{\text{TDT}}$ $= -\ln(0.4725)$ $= \mathbf{0.7498}$!
-
-<details class="quiz-answer">
-<summary>Greedy Inference Speedup Check on That Exact Example</summary>
-<div class="quiz-answer-body">
-<p>Follow <code>tdt_greedy_decode</code> across the very same <code>3</code> frames:</p>
-<ol>
-<li>At <code>t = 0</code>: predicts <code>('a', d=2)</code>. Emits <code>'a'</code>, advances time straight to <code>t = 0 + 2 = 2</code> (skipping <code>t = 1</code> cleanly!).</li>
-<li>At <code>t = 2</code>: predicts <code>('b', d=1)</code>. Emits <code>'b'</code>, advances <code>t = 2 + 1 = 3 &gt;= T</code> &rarr; <strong>Done!</strong></li>
-</ol>
-<p>Joint network calls: <strong>2 steps</strong> instead of RNN-T's <code>T + U = 3 + 2 = 5</code> calls (a <strong>2.50&times; speedup</strong>)!</p>
-</div>
-</details>
-
----
-
-## 5. Try It in Python & Explore What Happens When You Change Parameters
-
-Inspect the full implementation in [`src/speech_ai/phase6_frontier/tdt.py`](../../src/speech_ai/phase6_frontier/tdt.py) and run the bundled demo lab:
+Inspect the complete implementation in [`src/speech_ai/phase6_frontier/tdt.py`](../../src/speech_ai/phase6_frontier/tdt.py) and run the bundled demo:
 
 ```bash
 PYTHONPATH=src uv run python labs/part_06/chapter_21_tdt.py --demo
 ```
 
-**Expected Output (actual measured output from this repository):**
-
-```text
+```output
 D_max=0 |L_TDT - L_RNNT|     |  0.00e+00
 D_max=0 Max Grad Diff        |  2.09e-07
 3x3 Hand-Trace Loss (-log P) |    0.7498
@@ -351,126 +322,195 @@ Decoded Tokens: [4, 6, 6, 1, 6, 1, 2, 2, 4, 2]
 Durations:      [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
 ```
 
-### Parameter Exploration: How `d_max` and `sigma` Change Behavior
+### 2.4 Parameter Exploration (`d_max` and `sigma`)
 
-Here is what actually happened when we ran `tdt_greedy_decode` on the exact **10-frame clip from Figure 21.2** (`"a"` at frames `0..2`, silence at `3..6`, `"b"` at `7..9`) across three values of `d_max`:
+On the exact **10-frame synthetic clip from Figure 21.2** (`"a"` at frames `0..2`, silence at `3..6`, `"b"` at `7..9`):
 
-| `d_max` Setting | Steps Taken | Frames Skipped | Speedup vs. RNN-T | Predicted Durations | What Happened? |
+| `d_max` Setting | Joint Calls | Frames Skipped | Joint-Step Ratio | Predicted Durations | Observation |
 |---|---|---|---|---|---|
-| **`d_max = 0`** | `12` | `0 / 10` | **`1.00×`** | `[0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1]` | Classic RNN-T: stopped on every single frame! |
-| **`d_max = 2`** | `6` | `4 / 10` | **`2.00×`** | `[2, 2, 2, 1, 2, 1]` | Moderate jumps: cut work in half! |
-| **`d_max = 4`** | `3` | `7 / 10` | **`4.00×`** | `[3, 4, 3]` | Big jumps: finished in just 3 checks! |
+| **`d_max = 0`** | `12` | `0 / 10` | **`1.00×`** | `[0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1]` | Classic RNN-T: stopped on every single frame. |
+| **`d_max = 2`** | `6` | `4 / 10` | **`2.00×`** | `[2, 2, 2, 1, 2, 1]` | Moderate jumps: halved joint-network calls. |
+| **`d_max = 4`** | `3` | `7 / 10` | **`4.00×`** | `[3, 4, 3]` | Large jumps: finished in 3 joint-network checks. |
 
-And on a fixed random 12-frame batch with `d_max = 2`, sweeping `sigma` slightly raised the training loss penalty—pushing gradient descent away from long step-by-step blank chains:
-- `sigma = 0.00` → TDT loss = **`10.1486`**
-- `sigma = 0.02` → TDT loss = **`10.2894`**
-- `sigma = 0.05` → TDT loss = **`10.5001`**
+On a fixed random 12-frame batch with `d_max = 2`, sweeping the optional under-normalization constant `sigma` raised the negative log-likelihood slightly: `sigma = 0.00 → 10.1486`, `sigma = 0.02 → 10.2894`, `sigma = 0.05 → 10.5001`.
 
-> **Try changing one line yourself:** Run the snippet in the lab with `d_max = 1` vs `d_max = 8`. Notice the real-world trade-off: bigger `d_max` lets the model jump further over long silences, **but** if it guesses too big a jump during fast speech, it can accidentally skip right over a short syllable!
-
-### Tensor Shape Reference (`src/speech_ai/phase6_frontier/tdt.py`)
+### 2.5 Tensor Shape Contract (`src/speech_ai/phase6_frontier/tdt.py`)
 
 | Stage / Module | Input Shape | Output Shape | Key Mechanism |
 |---|---|---|---|
-| **Encoder & Predictor** | `enc [B, T, D_e]`, `tgt [B, U]` | `enc_out [B, T, D_e]`, `pred_out [B, U+1, D_p]` | Causal Conformer encoder + SOS-prepended `RNNTPredictor` (`Ch. 9`) |
-| **`TDTJointNetwork`** | `enc_out`, `pred_out` | `token_logits [B, T, U+1, V]`, `dur_logits [B, T, U+1, D_max+1]` | Additive $\tanh$ fusion $\to$ parallel token + duration heads |
-| **`tdt_loss_from_scratch`** | Both logit tensors + lengths | Scalar NLL (`()` or `[B]`) | Log-space DAG DP disallowing `(blank, d=0)` |
-| **`tdt_greedy_decode`** | `enc_out [1, T, D_e]` | `TDTDecodeResult` | Blank duration strictly over `{1..D_max}` when `D_max > 0` (`1` when `D_max == 0`); `t += d, u += 1` on token |
+| **Encoder & Predictor** | `enc [B, T, D_e]`, `tgt [B, U]` | `enc_out [B, T, D_e]`, `pred_out [B, U+1, D_p]` | Causal encoder + SOS-prepended `RNNTPredictor` (`Ch. 9`) |
+| **`TDTJointNetwork`** | `enc_out`, `pred_out` | `token_logits [B, T, U+1, V]`, `dur_logits [B, T, U+1, D_max+1]` | Additive $\tanh$ fusion $\to$ factored token + duration heads |
+| **`tdt_loss_from_scratch`** | Both logit tensors + lengths | Scalar NLL (`()` or `[B]`) | Log-space DAG DP omitting `(blank, d=0)` when `d_max >= 1` |
+| **`tdt_greedy_decode`** | `enc_out [1, T, D_e]` | `TDTDecodeResult` | Slices `dur_logits[..., 1:]` on blank (`step_d = 1` if `d_max == 0`); `t += d, u += 1` on token |
 
----
+### 2.6 Technical Accuracy Check — Common Misconceptions
 
-## 6. Real-World Use Cases & When to Choose TDT
+| Claim / Trap | Oversimplification | Technically Precise Reality |
+|---|---|---|
+| **Token–Duration Independence** | "Tokens and durations are physically independent" | $P(v, d \mid t, u) = P_T \cdot P_D$ is a **modeling factorization assumption** chosen to shrink the output projection (`4.997×` smaller at `V=8192, D_max=4`), not a claim that real phonetic durations are independent of token identity. |
+| **Blank `d = 0` Handling** | "Just ban `d = 0` in the decoder" | Must stay consistent in **both** places: **(a)** in training (`tdt_loss_from_scratch`), `d = 0` stays inside the `log_softmax(duration_logits)` denominator over `{0..D_max}` while `(blank, d=0)` edges are omitted from the DAG (so probability mass put on forbidden `(blank, d=0)` is naturally penalized!); **(b)** in greedy decoding (`tdt_greedy_decode`), `dur_logits[..., 1:]` is sliced so `step_d >= 1` when `d_max > 0` (`1` when `d_max == 0`). |
+| **Speedup Ratio vs. Wall-Clock RTF** | "4× fewer steps = 4× faster ASR" | `TDTDecodeResult.speedup_ratio = (T + U) / steps_taken` counts **joint-network evaluations only**. Because the acoustic encoder (e.g., Conformer) still processes **100% of audio frames**, actual end-to-end wall-clock/RTF speedup is always *smaller* than the joint-step ratio and depends on hardware and encoder size. |
+| **Accuracy & Savings Guarantees** | "TDT is universally more accurate and faster" | Neither is guaranteed universally. Gains depend on speaking rate, silence density, language, and tuning `d_max` (and $\sigma$). Aggressive jumps on fast speakers or rapid Hindi/Telugu consonant clusters can skip short syllables and degrade `CER`/`WER`. |
+| **Toy vs. Paper Benchmarks** | "Section 2.4 proves real-world speedup" | Our `2.83×` / `4.00×` numbers are **measured on synthetic toy tensors** to verify the DP and decoder logic—not production WER/RTF benchmarks. See [Xu et al. (2023)](https://arxiv.org/abs/2304.06795) for large-scale empirical evaluations. |
 
-Where do engineers actually ship Token-and-Duration Transducers today?
+### 2.7 Common Engineering Mistakes
 
-<div class="use-case-grid">
-  <div class="use-case-card">
-    <div class="use-case-eyebrow">Mobile &amp; Edge</div>
-    <strong>On-Device Voice Keyboards</strong>
-    Fast dictation with lower CPU/battery drain because long pauses between spoken phrases are skipped in big leaps instead of firing the decoder 25 times a second.
-  </div>
-  <div class="use-case-card">
-    <div class="use-case-eyebrow">Live Telephony</div>
-    <strong>Multilingual Call Centers (EN/HI/TE)</strong>
-    Handles natural hesitations, silence gaps, and caller thinking pauses smoothly while keeping live streaming transcripts responsive for agent-assist tools.
-  </div>
-  <div class="use-case-card">
-    <div class="use-case-eyebrow">High Throughput</div>
-    <strong>Podcast &amp; Meeting Transcription</strong>
-    When transcribing thousands of hours on GPUs, skipping silent segments and long vowels dramatically cuts total decoder evaluations per audio hour.
-  </div>
+1. **Forgetting to guard `max_symbols_per_step`:** Even when `(<blank>, d=0)` is blocked, noisy logits can occasionally repeat non-blank tokens with `d = 0`—always cap emissions per frame and force `t += 1` as a safety valve.
+2. **Choosing `d_max` blindly across languages:** Start conservatively (e.g., `d_max = 4` at `40 ms` stride = max `160 ms` jump) and measure `CER`/`WER` separately for English, Hindi, and Telugu before raising it.
+3. **Expecting encoder compute to shrink:** Duration skipping only bypasses decoder/joint evaluations; optimize encoder latency separately (e.g., causal chunking, quantization in Ch. 18).
+
+<!-- level:intermediate:end -->
+
+<div class="level-teaser" data-teaser-for="advanced">
+  <span><strong>Want the formal factored probability equations, \(\sigma\) under-normalization proof, and the complete 3×3 numerical DP table?</strong> Switch to the Advanced path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="advanced">Open Advanced →</button>
 </div>
 
-### Decision Guide: When to Use TDT vs. Something Else
+<!-- level:advanced:start -->
 
-| Your Goal | Best Choice | Why |
+## 3. Advanced Path — Formal Math & Worked `3×3` DP Trace
+
+### 3.1 Variable Dictionary & Factored Objective
+
+| Symbol | Plain-English Meaning | Example Value |
 |---|---|---|
-| Fast, accurate **live streaming ASR** on mobile or cloud | **TDT** *(this chapter)* | Keeps RNN-T's grammar memory while cutting redundant frame evaluations. |
-| Simplest, fastest baseline with tiny code footprint | **CTC** *(Ch. 4)* | No prediction network or duration head; very easy to debug and align words. |
-| Existing legacy pipeline already tuned on RNN-T | **RNN-T** *(Ch. 9)* | Drop-in compatibility (`TDT` with `d_max=0` matches RNN-T math exactly). |
-| **Offline batch transcription** + translation across 99 languages | **Whisper** *(Ch. 5)* | Processes 30-second chunks offline with rich punctuation & prompt control. |
+| $t$ and $T$ | Current audio slice index and total slices in the clip | `t = 0..9` (`T = 10`) |
+| $u$ and $U$ | Emitted non-blank token count so far and total target length | `u = 0..2` (`U = 2`) |
+| $v$ | Candidate output symbol (letter, subword, or `<blank>`) | `'a'`, `'b'`, or `Ø` |
+| $d$ and $D_{\max}$ | Frame jump length and maximum allowed jump | `d ∈ {0, 1, 2, 3, 4}` |
+| $z_{t,u}$ | Shared joint representation fusing $f_t$ and $g_u$ | `[640]` floats |
+| $P_T(v \mid t, u)$ | Token head distribution (factorized given $z_{t,u}$) | `0.80` for `'a'` |
+| $P_D(d \mid t, u)$ | Duration head distribution over `{0..D_max}` | `0.70` for `d = 2` |
+| $\sigma$ | Optional log-space under-normalization constant | `0.00` to `0.05` |
+
+Under the factored conditional-independence modeling assumption given shared thought $z_{t,u}$:
+
+$$
+\begin{aligned}
+P(v, d \mid t, u) &= P_T(v \mid t, u) \cdot P_D(d \mid t, u), \\
+P_T &= \operatorname{softmax}(W_T z_{t,u}), \\
+P_D &= \operatorname{softmax}(W_D z_{t,u})
+\end{aligned}
+$$
+
+<details class="quiz-answer">
+<summary>Formal Detail — Under-Normalization Penalty \(\sigma\) &amp; Valid Probability Sum</summary>
+<div class="quiz-answer-body">
+<p>In log space with under-normalization constant \(\sigma \ge 0\) (<a href="https://arxiv.org/abs/2304.06795">Xu et al., 2023</a>):</p>
+\[\begin{aligned}
+\log P'_T(v \mid t, u) &= \operatorname{log\_softmax}\!\bigl(h_T(t,u)\bigr)_v - \sigma, \\
+\log P_D(d \mid t, u) &= \operatorname{log\_softmax}\!\bigl(h_D(t,u)\bigr)_d
+\end{aligned}\]
+<p>Setting small \(\sigma \in [0.02, 0.05]\) subtracts \(\sigma\) from <em>every</em> transition along a path of length \(L\), producing a total log-penalty of \(-L\sigma\). Longer step-by-step blank chains pay larger cumulative penalties than multi-frame jumps (\(d \ge 2\)), nudging training toward frame skipping—though overly large \(\sigma\) can hurt calibration and emit premature skips.</p>
+<p>Because <code>d = 0</code> remains inside <code>log_softmax(duration_logits)</code> while \((\varnothing, d=0)\) transitions are omitted from the DAG (and overshoot edges terminate cleanly at \(t + d \ge T\)), outgoing transition probability from every active cell \((t, u)\) is bounded by \(1 - P_T(\varnothing \mid t, u)\, P_D(0 \mid t, u) \le 1\). Total probability across all valid terminating alignments therefore stays \(\le 1\) (\(\mathcal{L}_{\text{TDT}} \ge 0\)) with zero cyclic edges.</p>
+</div>
+</details>
+
+### 3.2 Worked Numerical Hand-Trace: `3 × 3` Frame-Skipping TDT DP Lattice
+
+Hand-compute [`tdt_loss_from_scratch`](../../src/speech_ai/phase6_frontier/tdt.py) on a tiny $T = 3$ frame (`t = 0, 1, 2`), $U = 2$ target `['a', 'b']` (`tgt = [1, 2]`, `blank_id = 0`), $D_{\max} = 2$ ($\mathcal{D} = \{0, 1, 2\}$), $\sigma = 0.0$ lattice:
+
+- **Acoustic Cue at `t = 0, u = 0`:** $P_T = [0.1_{\varnothing}, 0.8_a, 0.1_b]$, $P_D = [0.1_0, 0.2_1, 0.7_2]$. Transition `('a', d=2)` has weight $0.8 \times 0.7 = \mathbf{0.5600}$ ($\log = -0.5798$), jumping straight across `t = 1` into `(2, 1)`.
+- **At `(0, 1)`:** $P_T = [0.5, 0.1, 0.4]$, $P_D = [0.2, 0.5, 0.3]$.
+- **At `(2, 1)`:** $P_T = [0.1_{\varnothing}, 0.1_a, 0.8_b]$, $P_D = [0.2_0, 0.6_1, 0.2_2]$. Exit transition `('b', d=1)` has weight $0.8 \times 0.6 = \mathbf{0.4800}$ ($\log = -0.7340$).
+- **All other `(t, u)` background cells:** $P_T = [0.5_{\varnothing}, 0.25_a, 0.25_b]$, $P_D = [0.2_0, 0.5_1, 0.3_2]$.
+
+| Cell `(t, u)` | All Valid Incoming Paths (Non-blank `d >= 0`, Blank `d >= 1`) | Exact $\exp(\alpha)$ | Log $\alpha(t, u)$ |
+|---|---|---|---|
+| **`(0, 0)`** | Start state | `1.0000` | `0.0000` |
+| **`(0, 1)`** | From `(0,0)` via `('a', d=0)`: $1.0 \times (0.8 \times 0.1)$ | `0.0800` | `-2.5257` |
+| **`(0, 2)`** | From `(0,1)` via `('b', d=0)`: $0.08 \times (0.4 \times 0.2)$ | `0.0064` | `-5.0515` |
+| **`(1, 0)`** | From `(0,0)` via `(Ø, d=1)`: $1.0 \times (0.1 \times 0.2)$ (`d=0` blank omitted!) | `0.0200` | `-3.9120` |
+| **`(1, 1)`** | `(0,0)` via `('a', d=1)` (`0.1600`) + `(0,1)` via `(Ø, d=1)` (`0.0200`) + `(1,0)` via `('a', d=0)` (`0.0010`) | `0.1810` | `-1.7093` |
+| **`(1, 2)`** | `(0,1)` via `('b', d=1)` (`0.0160`) + `(0,2)` via `(Ø, d=1)` (`0.0016`) + `(1,1)` via `('b', d=0)` (`0.0090`) | `0.0266` | `-3.6250` |
+| **`(2, 0)`** | `(0,0)` via `(Ø, d=2)` (`0.0700`) + `(1,0)` via `(Ø, d=1)` (`0.0050`) | `0.0750` | `-2.5903` |
+| **`(2, 1)`** | `(0,0)` via `('a', d=2)` (**`0.5600`**!) + `(1,1)` blank `d=1` (`0.0452`) + `(0,1)` blank `d=2` (`0.0120`) + others (`0.0062`) | **`0.6235`** | `-0.4724` |
+| **`(2, 2)`** | `(2,1)` via `('b', d=0)` (`0.0998`) + `(1,1)` via `('b', d=1)` (`0.0226`) + `(0,1)` via `('b', d=2)` (`0.0096`) + `(1,2)` (`0.0067`) + `(0,2)` (`0.0010`) | `0.1396` | `-1.9689` |
+
+**Terminal Accumulation at `(T=3, U=2)`:** Summing every valid exit where $t + d \ge 3$ reaches `u = 2`:
+- Direct frame-skip exit `(2, 1) --('b', d=1)--> (3, 2)`: $0.6235 \times 0.4800 = \mathbf{0.2993}$ (`log = -1.2064`)
+- Multi-frame exit `(2, 1) --('b', d=2)--> (>=3, 2)`: $0.6235 \times (0.8 \times 0.2) = \mathbf{0.0998}$
+- Terminal blanks from `(2, 2)`: $(d=1 \to 0.0349) + (d=2 \to 0.0209) = \mathbf{0.0558}$
+- Early `d=2` exits from `t = 1`: `(1,1)` token `'b'` `d=2` (`0.0136`) + `(1,2)` blank `d=2` (`0.0040`) = `0.0176`
+- **Total alignment probability:** $P(y \mid x) = 0.2993 + 0.0998 + 0.0558 + 0.0176 = \mathbf{0.4725} \implies \mathcal{L}_{\text{TDT}} = -\ln(0.4725) = \mathbf{0.7498}$!
+
+<details class="quiz-answer">
+<summary>Greedy Joint-Step Check on That Exact 3-Frame Lattice</summary>
+<div class="quiz-answer-body">
+<p>Follow <code>tdt_greedy_decode</code> across the very same <code>3</code> frames:</p>
+<ol>
+<li>At <code>t = 0</code>: predicts <code>('a', d=2)</code>. Emits <code>'a'</code> and advances straight to <code>t = 2</code> (skipping <code>t = 1</code>).</li>
+<li>At <code>t = 2</code>: predicts <code>('b', d=1)</code>. Emits <code>'b'</code> and advances <code>t = 3 &gt;= T</code> &rarr; <strong>Done!</strong></li>
+</ol>
+<p>Joint-network evaluations: <strong>2 steps</strong> instead of RNN-T's <code>T + U = 5</code> calls (a <strong>2.50&times; joint-step reduction</strong>; remember the encoder still processes all 3 frames!).</p>
+</div>
+</details>
+
+<!-- level:advanced:end -->
 
 ---
 
-## 7. Common Mistakes, Limitations & Research Maturity
+## 4. Key Terms Glossary
 
-**Research Maturity:**  
-<span class="tier-badge tier-established">Established</span> **CTC & RNN-T** — battle-tested across billions of devices for over a decade.  
-<span class="tier-badge tier-established">Production-Proven</span> **TDT ([Xu et al., 2023](https://arxiv.org/abs/2304.06795))** — already adopted in modern fast ASR families (e.g., streaming/long-form transducer checkpoints).  
-<span class="tier-badge tier-emerging">Emerging Research</span> **Very aggressive skipping & unified audio-LLM transducers** — active research explores adaptive skipping rules, better confidence calibration across multi-frame jumps, and tighter integration with speech-LLMs.
-
-### Common Mistakes to Watch Out For
-
-1. **Forgetting to ban `(<blank>, d=0)` during decoding:** If training bans it but greedy decoding still picks `argmax` over `{0..d_max}` on blanks, your decoder can freeze in an infinite loop on silence. (Our `tdt_greedy_decode` strictly slices `dur_logits[..., 1:]` for blanks when `d_max > 0`.)
-2. **Setting `d_max` way too high on fast speakers or Indic consonant clusters:** Short Hindi/Telugu syllables can change in `30–60 ms`—too large a skip hurts timing and word boundaries. Start conservatively (`d_max = 4` at `40 ms` stride = max `160 ms` jump) and measure `CER`/`WER` by language!
-3. **Treating `max_symbols_per_step` as optional:** Even with clean training, a noisy clip can occasionally cause `d = 0` token loops—always cap symbols emitted per frame and force `t += 1` as a safety valve.
-4. **Assuming duration skipping speeds up the encoder too:** Remember! TDT skips redundant **joint-network/decoder** steps. The acoustic encoder (Conformer) still processes the full audio clip once.
+<dl class="glossary-grid">
+  <div class="glossary-card"><dt>TDT (Token-and-Duration Transducer)</dt><dd>Streaming transducer predicting both an output symbol and a multi-frame time skip <code>d ∈ {0..D_max}</code>.</dd></div>
+  <div class="glossary-card"><dt>Factored Heads</dt><dd>Separate token (<code>W_T</code>) and duration (<code>W_D</code>) linear layers assuming <code>P(v,d) = P_T · P_D</code> given joint vector <code>z</code>.</dd></div>
+  <div class="glossary-card"><dt>Blank Self-Loop Trap</dt><dd>Forbidden <code>(&lt;blank&gt;, d=0)</code> transition that advances neither time <code>t</code> nor text index <code>u</code>.</dd></div>
+  <div class="glossary-card"><dt>Under-Normalization (σ)</dt><dd>Small constant subtracted from token log-probs per step, nudging paths toward fewer, larger jumps.</dd></div>
+  <div class="glossary-card"><dt>Joint-Step Ratio</dt><dd><code>(T + U) / steps_taken</code>; measures decoder evaluations saved, <em>not</em> full encoder + decoder wall-clock RTF.</dd></div>
+  <div class="glossary-card"><dt>RNN-T Limit (d_max = 0)</dt><dd>Special case where non-blanks step <code>d=0</code> and blanks step <code>d=1</code>, recovering classic RNN-T exactly.</dd></div>
+</dl>
 
 ---
 
-## 8. Guided Exercises (Beginner · Intermediate · Advanced)
+## 5. Guided Exercises (Beginner · Intermediate · Advanced)
 
-1. <span class="tier-badge tier-beginner">Beginner</span> **Explain Without Equations:** In 3 simple sentences, explain to a non-technical friend why TDT is faster than RNN-T when someone speaks slowly with lots of pauses.
-2. <span class="tier-badge tier-intermediate">Intermediate</span> **Parameter Experiment (`d_max`):** Modify `labs/part_06/chapter_21_tdt.py` (or the snippet in Section 5) to test `d_max = 0, 1, 2, 4, 6`. Plot or tabulate `steps_taken` and `frames_skipped`—where do diminishing returns begin?
-3. <span class="tier-badge tier-intermediate">Intermediate</span> **Guard Test (`d = 0` Loop Safety):** Feed degenerate logits forcing a non-blank token with `dur = 0` at every step; confirm `max_symbols_per_step` forces forward progress cleanly instead of hanging.
-4. <span class="tier-badge tier-advanced">Advanced</span> **Exact Parity & `sigma` Ablation:** Instantiate `TDTJointNetwork(..., d_max=0)`, copy `token_logits` into `rnnt_loss_from_scratch`, verify `|L_TDT - L_RNNT| < 1e-6` and matching gradients. Then train a tiny aligner for `30` steps with `sigma = 0.0` vs. `sigma = 0.05` and inspect how average predicted duration shifts during silence.
+1. <span class="tier-badge tier-beginner">Beginner</span> **Explain Without Equations:** In 3 plain sentences, tell a non-technical friend why TDT makes fewer decoder checks than RNN-T during pauses—and why it still doesn't skip the acoustic encoder.
+2. <span class="tier-badge tier-intermediate">Intermediate</span> **Parameter Experiment (`d_max`):** Modify `labs/part_06/chapter_21_tdt.py` (or the snippet in Section 2.2) to compare `d_max = 0, 1, 2, 4, 6`. Tabulate `steps_taken`, `frames_skipped`, and `speedup_ratio`—where do diminishing returns begin?
+3. <span class="tier-badge tier-intermediate">Intermediate</span> **Loop Guard Test (`d = 0` Safety):** Feed degenerate logits forcing a non-blank token with `dur = 0` at every step; confirm `max_symbols_per_step` forces forward progress cleanly instead of hanging.
+4. <span class="tier-badge tier-advanced">Advanced</span> **Exact Parity & `sigma` Ablation:** Instantiate `TDTJointNetwork(..., d_max=0)`, copy `token_logits` into `rnnt_loss_from_scratch`, verify `|L_TDT - L_RNNT| < 1e-6` and matching gradients. Then train a tiny aligner for `30` steps with `sigma = 0.0` vs. `sigma = 0.05` and inspect how average predicted blank duration shifts.
 
 ---
 
-## 9. Self-Check Quiz (10 Questions With Worked Answers)
+## 6. Self-Check Quiz (10 Questions With Worked Answers)
 
-1. **Q:** Why can RNN-T spend over `80%` of decoding compute running its Joint Network on `<blank>` transitions?  
-   **A:** Every encoder frame (`20–40 ms`) advances `t` only by `1` per `<blank>`, so across long vowels, pauses, and silence frames the Joint Network executes once per frame solely to advance `t` without changing text state `g_u`.
-2. **Q:** Why does TDT use two separate output heads ($W_T$ and $W_D$) instead of a joint Cartesian vocabulary of size $|\mathcal{V}| \times (D_{\max}+1)$?  
-   **A:** Assuming conditional independence $P(v, d \mid t, u) = P_T(v \mid t, u) P_D(d \mid t, u)$ reduces output logit count and memory from $|\mathcal{V}| (D_{\max}+1)$ down to $|\mathcal{V}| + (D_{\max}+1)$ while keeping joint backpropagation exact.
-3. **Q:** Why MUST `<blank>` transitions disallow duration `d = 0` in TDT training and decoding?  
-   **A:** Transition `(t, u) --(blank, d=0)--> (t, u)` advances neither audio time `t` nor text index `u`, creating an infinite self-loop cycle that breaks the acyclic DP ordering and stalls greedy inference forever.
+1. **Q:** Why can classic RNN-T spend a large share of decoding evaluations running its Joint Network on `<blank>` transitions?  
+   **A:** Every encoder frame (`20–40 ms`) advances `t` by only `1` per `<blank>`, so across long vowels, pauses, and silence frames the Joint Network runs once per frame solely to advance `t` without changing text state `g_u`.
+2. **Q:** Why does `TDTJointNetwork` use two separate output heads ($W_T$ and $W_D$) instead of one Cartesian head of size $|\mathcal{V}| \times (D_{\max}+1)$?  
+   **A:** Using the conditional-independence factorization assumption $P(v, d \mid t, u) = P_T(v \mid t, u) P_D(d \mid t, u)$ shrinks output projection size from $|\mathcal{V}| (D_{\max}+1)$ to $|\mathcal{V}| + (D_{\max}+1)$—a design trade-off for parameter and memory efficiency, not literal physical independence.
+3. **Q:** Why MUST `<blank>` transitions disallow duration `d = 0` in **both** TDT training and decoding?  
+   **A:** Transition `(t, u) --(blank, d=0)--> (t, u)` advances neither `t` nor `u`, creating an infinite self-loop. Training omits `(blank, d=0)` from the DAG (while keeping `d = 0` in the softmax denominator to penalize forbidden mass), and greedy decoding slices `dur_logits[..., 1:]` on blanks when `d_max > 0`.
 4. **Q:** Why MUST non-blank token emissions KEEP `d = 0` allowed?  
    **A:** Subwords or rapid speech bursts can align more than one token to the same `40–80 ms` encoder step (`U > T` bursts); `d = 0` lets `TDTJointNetwork` emit multiple tokens within one frame before skipping forward.
 5. **Q:** What happens mathematically to `tdt_loss_from_scratch` when `d_max = 0` and `sigma = 0.0`?  
    **A:** Non-blank emissions only have `d = 0` (`(t, u) -> (t, u+1)`), and blanks take `d = 1` (`(t, u) -> (t+1, u)` with `log P_D(0) = 0`), reducing the lattice recurrence and gradients identically to classic RNN-T.
-6. **Q:** What is the purpose of logit under-normalization $\sigma$ in TDT training?  
-   **A:** Subtracting $\sigma > 0$ from every step's log-probability penalizes paths proportional to total step count $L$, nudging the model to prefer multi-frame jumps (`d >= 2`) over slow frame-by-frame blank stepping.
+6. **Q:** What is the purpose—and risk—of logit under-normalization $\sigma$ in TDT training?  
+   **A:** Subtracting $\sigma > 0$ from every step's log-probability penalizes paths proportional to total step count $L$, nudging the model toward multi-frame jumps (`d >= 2`). Setting $\sigma$ too large can harm calibration and cause overly aggressive skips that miss short tokens.
 7. **Q:** Why does `tdt_greedy_decode` immediately `break` out of its inner token loop when an emitted non-blank has `d >= 1`, even below `max_symbols_per_step`?  
-   **A:** A duration $d \ge 1$ physically moves the active acoustic encoder position from $t$ to $t + d$, so further tokens at the old vector $f_t$ would be stale and mis-timed.
-8. **Q:** Compared to CTC (`Ch. 4`), what extra structural capability does TDT retain from RNN-T (`Ch. 9`)?  
-   **A:** TDT keeps the autoregressive Prediction Network (`g_u`) conditioned on emitted non-blank token history `y_<u`, preserving language-model conditioning on top of frame-skipping speedups.
-9. **Q:** *(Calculation — Multi-Step Joint Call Speedup)* Suppose a `3.0 s` speech utterance produces `T = 75` Conformer frames (`40 ms` stride) and `U = 15` target tokens. Under standard RNN-T vs. TDT emitting every token with average duration `d = 3` and skipping silent pauses in `d = 4` chunks (say `5` blank jumps totaling `20` frames plus `15` tokens covering `55` frames), compute exact joint-network evaluations and speedup ratio.  
-   **A:** RNN-T requires $75 + 15 = \mathbf{90}$ joint evaluations (`1` per frame advance + `1` per emitted token). TDT evaluates the Joint Network only $15 + 5 = \mathbf{20}$ times, yielding a $\frac{90}{20} = \mathbf{4.5\times}$ reduction in joint-network calls!
+   **A:** A duration $d \ge 1$ physically moves the active acoustic encoder position from $t$ to $t + d$, so further tokens read against the old frame vector $f_t$ would be stale and mis-timed.
+8. **Q:** Why is `speedup_ratio = (T + U) / steps_taken` **not** the same as end-to-end ASR wall-clock speedup?  
+   **A:** It measures only the reduction in **joint-network/decoder evaluations**. The acoustic encoder still runs over 100% of audio frames, so end-to-end latency/RTF savings are always bounded by how much of total runtime the decoder actually consumes.
+9. **Q:** *(Calculation — Joint-Network Step Ratio)* Suppose a `3.0 s` speech clip yields `T = 75` Conformer frames (`40 ms` stride) and `U = 15` target tokens. If TDT takes `15` token steps and `5` blank jumps to cover the `75` frames, compute exact joint-network evaluations vs. RNN-T and the **joint-step ratio**.  
+   **A:** RNN-T performs $75 + 15 = \mathbf{90}$ joint-network evaluations. TDT performs only $15 + 5 = \mathbf{20}$, giving a $\frac{90}{20} = \mathbf{4.5\times}$ reduction in *joint-network calls* (actual wall-clock speedup will be smaller once encoder time is included).
 10. **Q:** *(Calculation — Factored vs. Cartesian Joint Output Parameter Count)* Compute output projection parameters (weights + bias, with `joint_dim = 640`, $|\mathcal{V}| = 8{,}192$, $D_{\max} = 4$) for factored `TDTJointNetwork` vs. a naive Cartesian `|V| × (D_max + 1)` head.  
-    **A:** Factored TDT has $(640 + 1)$ $\times (8{,}192 + 5)$ $= 641 \times 8{,}197$ $= \mathbf{5{,}254{,}277}$ output parameters (`~21.0 MB` FP32). Naive Cartesian outputs $(640 + 1)$ $\times (8{,}192 \times 5)$ $= 641 \times 40{,}960$ $= \mathbf{26{,}255{,}360}$ parameters (`~105.0 MB`)—saving **`4.997×`** memory and final linear FLOPs per `[B, T, U+1]` lattice evaluation!
+    **A:** Factored TDT has $(640 + 1) \times (8{,}192 + 5) = 641 \times 8{,}197 = \mathbf{5{,}254{,}277}$ output parameters (`~21.0 MB` FP32). Naive Cartesian outputs $(640 + 1) \times (8{,}192 \times 5) = 641 \times 40{,}960 = \mathbf{26{,}255{,}360}$ parameters (`~105.0 MB`)—a **`4.997×`** smaller output projection!
 
 ---
 
 > **Chapter Summary & Key Takeaways:**
-> - **Why TDT exists:** Classic RNN-T wastes most of its decoder calls stepping one frame at a time through steady vowels and pauses.
-> - **The core trick:** Predict *what token* you heard and *how many frames to jump* using two small independent heads instead of one giant combined table.
-> - **The golden rule:** Real tokens may jump `d = 0` (to burst multiple letters in one slice), while `<blank>` must always jump `d >= 1` (to prevent infinite loops).
-> - **Practical takeaway:** Setting `d_max = 0` recovers classic RNN-T exactly; picking a moderate `d_max` (like `4`) cuts joint-network work dramatically on mobile keyboards, live call centers, and batch transcription pipelines.
-> - **Where to go next:** In Chapter 22 we flip from speech recognition to **modern speech generation**, seeing how CosyVoice and MaskGCT decouple *what is said* from *who is speaking*.
+> - **Why TDT exists:** Classic RNN-T checks the joint network once per frame even during steady vowels and pauses.
+> - **The core trick:** Factor predictions into a token head and a duration head (`P_T · P_D` assumption) so the decoder decides both *what* it heard and *how far* to jump.
+> - **The golden rule:** Real tokens may take `d = 0`, while `<blank>` must always take `d >= 1`—enforced consistently in *both* training loss (omitted from DAG while `d = 0` stays in softmax denominator) and greedy decoding (`dur_logits[..., 1:]` masked).
+> - **Honest engineering expectations:** `speedup_ratio` counts decoder steps only (encoder compute stays unchanged), and accuracy/speedup trade-offs depend on speaking rate, language, and tuning `d_max` and `sigma`.
+> - **Where to go next:** In Chapter 22 we switch from recognition to **modern speech generation**, exploring CosyVoice ($S^3$) and MaskGCT.
 
-## 10. Verified Primary Sources
+## 7. Further Reading & Verified Research Sources
 
+**Companion Textbook Code & Diagrams (Beginner–Intermediate):**
+- [`src/speech_ai/phase6_frontier/tdt.py`](../../src/speech_ai/phase6_frontier/tdt.py) — Factored `TDTJointNetwork`, log-space DP loss, and masked greedy decoder
+- [`diagrams/09-tdt.html`](../../diagrams/09-tdt.html) — Visual Atlas architecture diagram of the TDT pipeline
+
+**Primary Research Papers (Advanced):**
 - [Xu et al. (2023) — Efficient Sequence Transduction by Jointly Predicting Tokens and Durations (TDT)](https://arxiv.org/abs/2304.06795) (`xu-tdt-2023`)
 - [Graves (2012) — Sequence Transduction with Recurrent Neural Networks (RNN-T)](https://arxiv.org/abs/1211.3711) (`graves-rnnt-2012`)
 - [Gulati et al. (2020) — Conformer: Convolution-augmented Transformer for Speech Recognition](https://arxiv.org/abs/2005.08100) (`conformer-2020`)

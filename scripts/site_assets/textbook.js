@@ -398,17 +398,17 @@
       const isDone = slug && done.has(slug);
       chBtn.classList.toggle("is-done", !!isDone);
       chBtn.setAttribute("aria-pressed", isDone ? "true" : "false");
-      chBtn.textContent = isDone ? "✓ Completed" : "Mark complete";
+      chBtn.textContent = isDone ? "✓ Read" : "Mark read";
       const st = chBtn.closest(".chapter-complete-bar")?.querySelector(".chapter-complete-status");
       if (st) {
         st.textContent = isDone
-          ? done.size + " / " + TOTAL_CHAPTERS + " chapters completed (saved locally)."
-          : "Saved locally in this browser (" + done.size + " / " + TOTAL_CHAPTERS + " done).";
+          ? "Personal tracker: " + done.size + " / " + TOTAL_CHAPTERS + " chapters read (local only)."
+          : "Personal tracker — saved locally (" + done.size + " / " + TOTAL_CHAPTERS + " read).";
       }
     }
     const dashCount = document.getElementById("progress-dash-count");
     const dashFill = document.getElementById("progress-dash-fill");
-    if (dashCount) dashCount.textContent = done.size + " / " + TOTAL_CHAPTERS + " chapters completed";
+    if (dashCount) dashCount.textContent = done.size + " / " + TOTAL_CHAPTERS + " chapters read";
     if (dashFill) dashFill.style.width = Math.round((done.size / TOTAL_CHAPTERS) * 100) + "%";
   }
   const completeBtn = document.getElementById("chapter-complete-btn");

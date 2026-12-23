@@ -122,15 +122,62 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert any("<blank>" in a.get_text() for a in toc_links)
     assert ch4_soup.find("blank") is None
 
+    # Verify Chapter 5 gold-standard 3-level expansion (Phase 1)
+    ch5_soup = BeautifulSoup((out_dir / "chapters" / "chapter-05.html").read_text(encoding="utf-8"), "html.parser")
+    assert len(ch5_soup.select(".level-journey-banner")) == 1
+    assert len(ch5_soup.select('section[data-min-level="intermediate"]')) == 1
+    assert len(ch5_soup.select('section[data-min-level="advanced"]')) == 1
+    assert len(ch5_soup.select(".story-card")) >= 1
+    assert len(ch5_soup.select(".analogy-card")) >= 1
+    assert len(ch5_soup.select(".summary-card")) >= 1
+    assert len(ch5_soup.select("figure.editorial-fig svg")) == 3
+    assert len(ch5_soup.select("figure.editorial-illustration img")) == 1
+    assert len(ch5_soup.select("audio.demo-audio")) == 1
+    assert len(ch5_soup.select(".term-tip[data-def]")) >= 4
+    assert len(ch5_soup.select(".glossary-card")) >= 5
+    assert len(ch5_soup.select(".code-fold")) >= 1
+    assert len(ch5_soup.select(".code-output-wrap")) >= 1
+    assert "w5-attn-matrix" in str(ch5_soup)
+    assert (out_dir / "assets" / "audio" / "ch05_hindi_s2t.wav").is_file()
+    assert (out_dir / "assets" / "images" / "ch05_cross_attention_walkthrough.svg").is_file()
+
+    # Verify Chapter 6 3-level expansion (Phase 1)
+    ch6_soup = BeautifulSoup((out_dir / "chapters" / "chapter-06.html").read_text(encoding="utf-8"), "html.parser")
+    assert len(ch6_soup.select(".level-journey-banner")) == 1
+    assert len(ch6_soup.select('section[data-min-level="intermediate"]')) == 1
+    assert len(ch6_soup.select('section[data-min-level="advanced"]')) == 1
+    assert len(ch6_soup.select(".analogy-card")) >= 1
+    assert len(ch6_soup.select(".code-fold")) >= 1
+    assert len(ch6_soup.select(".code-output-wrap")) >= 1
+    assert len(ch6_soup.select(".glossary-card")) >= 5
+    assert (out_dir / "assets" / "images" / "ch06_ssl_receptive_field.svg").is_file()
+
     ch9 = (out_dir / "chapters" / "chapter-09.html").read_text(encoding="utf-8")
     assert 'class="editorial-fig"' in ch9
     assert 'class="quiz-answer"' in ch9
+    assert "level-journey-banner" in ch9
+    assert 'data-min-level="intermediate"' in ch9
+    assert 'data-min-level="advanced"' in ch9
+    assert "ch09_causal_vs_leaky.svg" in ch9
+    assert "w9-rnnt-grid" in ch9
     assert "ZZZ" not in ch9
 
     ch13 = (out_dir / "chapters" / "chapter-13.html").read_text(encoding="utf-8")
     assert 'class="editorial-fig"' in ch13
+    assert "level-journey-banner" in ch13
+    assert 'data-min-level="intermediate"' in ch13
+    assert 'data-min-level="advanced"' in ch13
+    assert "ch13_mas_dp_trace.svg" in ch13
+    assert "w13-grid-wrap" in ch13
     assert "diagrams-view/07-vits.html" in ch13
     assert "ZZZ" not in ch13
+
+    ch14 = (out_dir / "chapters" / "chapter-14.html").read_text(encoding="utf-8")
+    assert "level-journey-banner" in ch14
+    assert 'data-min-level="intermediate"' in ch14
+    assert 'data-min-level="advanced"' in ch14
+    assert "ch14_rvq_residuals.svg" in ch14
+    assert "w14-steps-slider" in ch14
 
     ch10 = (out_dir / "chapters" / "chapter-10.html").read_text(encoding="utf-8")
     assert "<code>$25</code>" in ch10
@@ -264,9 +311,18 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
         assert "`" not in fc.get_text(), f"Raw backtick in Ch. 4 figcaption: {fc.get_text()}"
     assert "w4-seq-input" in str(ch4_pilot), "Chapter 4 must retain its interactive CTC widget"
     ch21_soup = BeautifulSoup((out_dir / "chapters" / "chapter-21.html").read_text(encoding="utf-8"), "html.parser")
+    assert len(ch21_soup.select(".level-journey-banner")) == 1, "Chapter 21 should display the 3-level journey banner"
+    assert len(ch21_soup.select('section[data-min-level="intermediate"]')) == 1
+    assert len(ch21_soup.select('section[data-min-level="advanced"]')) == 1
     assert len(ch21_soup.select(".story-card")) >= 1, "Chapter 21 should have an opening story card"
+    assert len(ch21_soup.select(".why-card")) >= 1, "Chapter 21 should have a why-this-matters card"
+    assert len(ch21_soup.select(".analogy-card")) >= 1, "Chapter 21 should have an everyday analogy card"
     assert len(ch21_soup.select(".summary-card")) >= 1, "Chapter 21 should have a closing summary card"
     assert len(ch21_soup.select(".use-case-card")) >= 3, "Chapter 21 should have use-case cards"
+    assert len(ch21_soup.select(".term-tip[data-def]")) >= 3, "Chapter 21 should include inline glossary tooltips"
+    assert len(ch21_soup.select(".glossary-card")) >= 6, "Chapter 21 should include a Key Terms Glossary"
+    assert len(ch21_soup.select(".code-fold")) >= 1, "Chapter 21 should include collapsible inline Python"
+    assert len(ch21_soup.select(".code-output-wrap")) >= 1, "Chapter 21 should include Expected Output"
     assert len(ch21_soup.select("figure.editorial-fig svg")) == 4, "Chapter 21 should render all 4 inline SVG diagrams"
     assert len(ch21_soup.select("figure.editorial-fig svg rect.ef-card-accent")) >= 4
     for fc in ch21_soup.select("figcaption"):
@@ -274,6 +330,8 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert len(ch21_soup.select(".math-fold-trace")) >= 1, "Chapter 21 should fold its worked trace in Simple mode"
     assert len(ch21_soup.select(".math-fold-eq")) >= 1, "Chapter 21 should fold standalone formulas in Simple mode"
     assert len(ch21_soup.select(".math-tag")) >= 1, "Chapter 21 calculation quiz items should carry math-tag"
+    assert "factorization assumption" in ch21_soup.get_text().lower()
+    assert "dur_logits[..., 1:]" in ch21_soup.get_text()
 
     idx_html = (out_dir / "index.html").read_text(encoding="utf-8")
     assert "Part VII — Speech Understanding" in idx_html

@@ -1,0 +1,26 @@
+<svg viewBox="0 0 820 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="3-stage RVQ residual peeling shrinking vector error from 1.61 to 0.00">
+  <rect x="0" y="0" width="820" height="250" rx="8" fill="#faf8f4"/>
+  <rect x="10" y="10" width="800" height="230" rx="8" fill="#ffffff" stroke="#e0ddd4"/>
+  <text x="26" y="36" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="700" letter-spacing="1" fill="#bf4520">3-STAGE RESIDUAL VECTOR QUANTIZATION (RVQ) — ERROR SHRINKS AT EVERY LAYER</text>
+  <text x="26" y="78" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#222533">START</text>
+  <rect x="120" y="64" width="310" height="22" rx="4" fill="#f1eee8"/>
+  <rect x="120" y="64" width="310.0" height="22" rx="4" fill="#222533"/>
+  <text x="444" y="79" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#222533">[1.4, −0.8] (‖r‖=1.61)</text>
+  <text x="615" y="79" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#4f5d75">Original continuous latent z</text>
+  <text x="26" y="122" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#2e5aa8">AFTER CB₁</text>
+  <rect x="120" y="108" width="310" height="22" rx="4" fill="#f1eee8"/>
+  <rect x="120" y="108" width="86.8" height="22" rx="4" fill="#2e5aa8"/>
+  <text x="444" y="123" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#2e5aa8">[0.4, 0.2] (‖r‖=0.45)</text>
+  <text x="615" y="123" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#4f5d75">Subtracted [1.0, −1.0] (rough outline)</text>
+  <text x="26" y="166" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#bf4520">AFTER CB₂</text>
+  <rect x="120" y="152" width="310" height="22" rx="4" fill="#f1eee8"/>
+  <rect x="120" y="152" width="18.6" height="22" rx="4" fill="#bf4520"/>
+  <text x="444" y="167" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#bf4520">[0.1, 0.0] (‖r‖=0.10)</text>
+  <text x="615" y="167" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#4f5d75">Subtracted [0.3, 0.2] (harmonics/pitch)</text>
+  <text x="26" y="210" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#246a4c">AFTER CB₃</text>
+  <rect x="120" y="196" width="310" height="22" rx="4" fill="#f1eee8"/>
+  <rect x="120" y="196" width="6.0" height="22" rx="4" fill="#246a4c"/>
+  <text x="444" y="211" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#246a4c">[0.0, 0.0] (‖r‖=0.00)</text>
+  <text x="615" y="211" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#4f5d75">Subtracted [0.1, 0.0] (exact match!)</text>
+  <text x="410" y="226" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9.5" fill="#4f5d75">Sum of 3 tiny codebooks reproduces z = [1.4, −0.8] using 3 small IDs instead of an impossible 2³²⁰ flat table!</text>
+</svg>

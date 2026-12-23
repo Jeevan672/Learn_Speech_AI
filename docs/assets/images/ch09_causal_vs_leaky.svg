@@ -1,0 +1,49 @@
+<svg viewBox="0 0 820 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Causal left-padding vs symmetric padding for frame y5 with kernel size 5">
+  <rect x="0" y="0" width="820" height="220" rx="8" fill="#faf8f4"/>
+  <rect x="10" y="10" width="800" height="92" rx="8" fill="#ffffff" stroke="#e0ddd4"/>
+  <text x="24" y="32" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="700" fill="#bf4520">OFFLINE SYMMETRIC CONV (kernel=5, padding=2) — PEEKS INTO THE FUTURE!</text>
+  <rect x="24" y="44" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="58" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x0</text>
+  <rect x="100" y="44" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="134" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x1</text>
+  <rect x="176" y="44" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="210" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x2</text>
+  <rect x="252" y="44" width="68" height="32" rx="5" fill="#eef3fb" stroke="#2e5aa8" stroke-width="1.8"/>
+  <text x="286" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#2e5aa8">x3</text>
+  <rect x="328" y="44" width="68" height="32" rx="5" fill="#eef3fb" stroke="#2e5aa8" stroke-width="1.8"/>
+  <text x="362" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#2e5aa8">x4</text>
+  <rect x="404" y="44" width="68" height="32" rx="5" fill="#eef3fb" stroke="#2e5aa8" stroke-width="1.8"/>
+  <text x="438" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#2e5aa8">x5</text>
+  <rect x="480" y="44" width="68" height="32" rx="5" fill="#fdece6" stroke="#bf4520" stroke-width="1.8"/>
+  <text x="514" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#bf4520">x6</text>
+  <rect x="556" y="44" width="68" height="32" rx="5" fill="#fdece6" stroke="#bf4520" stroke-width="1.8"/>
+  <text x="590" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#bf4520">x7</text>
+  <rect x="632" y="44" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="666" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x8</text>
+  <rect x="708" y="44" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="742" y="64" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x9</text>
+  <text x="410" y="92" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9.5" fill="#bf4520">Output y5 reads [x3, x4, x5, x6, x7] — cannot run live without waiting for x6 and x7!</text>
+  <rect x="10" y="116" width="800" height="92" rx="8" fill="#ffffff" stroke="#e0ddd4"/>
+  <text x="24" y="138" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="700" fill="#246a4c">STREAMING CAUSAL CONV (kernel=5, pad=(4, 0) + LayerNorm) — ZERO FUTURE LEAKAGE!</text>
+  <rect x="24" y="150" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="58" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x0</text>
+  <rect x="100" y="150" width="68" height="32" rx="5" fill="#e8f4ee" stroke="#246a4c" stroke-width="1.8"/>
+  <text x="134" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#246a4c">x1</text>
+  <rect x="176" y="150" width="68" height="32" rx="5" fill="#e8f4ee" stroke="#246a4c" stroke-width="1.8"/>
+  <text x="210" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#246a4c">x2</text>
+  <rect x="252" y="150" width="68" height="32" rx="5" fill="#e8f4ee" stroke="#246a4c" stroke-width="1.8"/>
+  <text x="286" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#246a4c">x3</text>
+  <rect x="328" y="150" width="68" height="32" rx="5" fill="#e8f4ee" stroke="#246a4c" stroke-width="1.8"/>
+  <text x="362" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#246a4c">x4</text>
+  <rect x="404" y="150" width="68" height="32" rx="5" fill="#e8f4ee" stroke="#246a4c" stroke-width="1.8"/>
+  <text x="438" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#246a4c">x5</text>
+  <rect x="480" y="150" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="514" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x6</text>
+  <rect x="556" y="150" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="590" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x7</text>
+  <rect x="632" y="150" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="666" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x8</text>
+  <rect x="708" y="150" width="68" height="32" rx="5" fill="#ffffff" stroke="#d4d0c5" stroke-width="1"/>
+  <text x="742" y="170" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" fill="#7a8090">x9</text>
+  <text x="410" y="198" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9.5" fill="#246a4c">Output y5 reads strictly [x1, x2, x3, x4, x5] — max diff under +50 future spike = 0.00e+00!</text>
+</svg>

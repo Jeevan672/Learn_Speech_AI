@@ -1,0 +1,46 @@
+<svg viewBox="0 0 820 254" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Scaled dot-product attention heatmap comparing unmasked encoder vs causal masked decoder">
+  <rect x="0" y="0" width="820" height="254" rx="8" fill="#faf8f4"/>
+  <text x="24" y="28" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="600" letter-spacing="1" fill="#bf4520">EXACT 2 × 3 SOFTMAX WEIGHTS FROM MULTIHEADATTENTION (d_k = 4, √d_k = 2)</text>
+  <rect x="22" y="44" width="374" height="192" rx="8" fill="#ffffff" stroke="#e0ddd4" stroke-width="1"/>
+  <text x="209" y="68" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#222533">UNMASKED (ENCODER)</text>
+  <text x="209" y="84" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#4f5d75">Bidirectional audio self-attention</text>
+  <text x="146.0" y="100" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10" fill="#4f5d75">Key 0</text>
+  <text x="230.0" y="100" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10" fill="#4f5d75">Key 1</text>
+  <text x="314.0" y="100" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10" fill="#4f5d75">Key 2</text>
+  <text x="94" y="137.0" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="600" fill="#222533">Query 0</text>
+  <rect x="107" y="111" width="78" height="44" rx="5" fill="#bf4520" fill-opacity="0.52" stroke="#bf4520" stroke-opacity="0.35"/>
+  <text x="146.0" y="137" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">57.4%</text>
+  <rect x="191" y="111" width="78" height="44" rx="5" fill="#2e5aa8" fill-opacity="0.08" stroke="#2e5aa8" stroke-opacity="0.35"/>
+  <text x="230.0" y="137" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="#222533">7.8%</text>
+  <rect x="275" y="111" width="78" height="44" rx="5" fill="#2e5aa8" fill-opacity="0.31" stroke="#2e5aa8" stroke-opacity="0.35"/>
+  <text x="314.0" y="137" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="#222533">34.8%</text>
+  <text x="94" y="187.0" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="600" fill="#222533">Query 1</text>
+  <rect x="107" y="161" width="78" height="44" rx="5" fill="#2e5aa8" fill-opacity="0.08" stroke="#2e5aa8" stroke-opacity="0.35"/>
+  <text x="146.0" y="187" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="#222533">5.7%</text>
+  <rect x="191" y="161" width="78" height="44" rx="5" fill="#bf4520" fill-opacity="0.62" stroke="#bf4520" stroke-opacity="0.35"/>
+  <text x="230.0" y="187" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">69.0%</text>
+  <rect x="275" y="161" width="78" height="44" rx="5" fill="#2e5aa8" fill-opacity="0.23" stroke="#2e5aa8" stroke-opacity="0.35"/>
+  <text x="314.0" y="187" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="#222533">25.4%</text>
+  <text x="209" y="222" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9.5" fill="#4f5d75">Every query sees the full audio window</text>
+  <rect x="424" y="44" width="374" height="192" rx="8" fill="#ffffff" stroke="#e0ddd4" stroke-width="1"/>
+  <text x="611" y="68" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#222533">CAUSAL MASKED (DECODER)</text>
+  <text x="611" y="84" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#4f5d75">Upper-triangular future mask (−∞)</text>
+  <text x="548.0" y="100" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10" fill="#4f5d75">Key 0</text>
+  <text x="632.0" y="100" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10" fill="#4f5d75">Key 1</text>
+  <text x="716.0" y="100" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10" fill="#4f5d75">Key 2</text>
+  <text x="496" y="137.0" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="600" fill="#222533">Query 0</text>
+  <rect x="509" y="111" width="78" height="44" rx="5" fill="#bf4520" fill-opacity="0.90" stroke="#bf4520" stroke-opacity="0.35"/>
+  <text x="548.0" y="137" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">100.0%</text>
+  <rect x="593" y="111" width="78" height="44" rx="5" fill="#f1eee8" stroke="#c7c3b8" stroke-dasharray="4 3"/>
+  <text x="632.0" y="137" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#7a8090">−∞ (0%)</text>
+  <rect x="677" y="111" width="78" height="44" rx="5" fill="#f1eee8" stroke="#c7c3b8" stroke-dasharray="4 3"/>
+  <text x="716.0" y="137" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#7a8090">−∞ (0%)</text>
+  <text x="496" y="187.0" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="600" fill="#222533">Query 1</text>
+  <rect x="509" y="161" width="78" height="44" rx="5" fill="#2e5aa8" fill-opacity="0.08" stroke="#2e5aa8" stroke-opacity="0.35"/>
+  <text x="548.0" y="187" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="#222533">7.6%</text>
+  <rect x="593" y="161" width="78" height="44" rx="5" fill="#bf4520" fill-opacity="0.83" stroke="#bf4520" stroke-opacity="0.35"/>
+  <text x="632.0" y="187" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">92.4%</text>
+  <rect x="677" y="161" width="78" height="44" rx="5" fill="#f1eee8" stroke="#c7c3b8" stroke-dasharray="4 3"/>
+  <text x="716.0" y="187" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#7a8090">−∞ (0%)</text>
+  <text x="611" y="222" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9.5" fill="#4f5d75">Blocks future keys so text cannot peek ahead</text>
+</svg>
