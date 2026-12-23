@@ -171,40 +171,67 @@
   }
   onThemeRedraw(syncDiagramFrames);
 
-  // 1b. Reading Mode switcher (Simple vs Full Math) + inline math-fold toggles
+  // 1b. 3-Level Reading Switcher (Beginner / Intermediate / Advanced) + inline fold toggles
+  const READING_LEVEL_KEY = "speech-ai-reading-level";
   const READING_MODE_KEY = "speech-ai-reading-mode";
-  const modeBtns = Array.from(document.querySelectorAll(".mode-btn[data-reading-mode]"));
-  function setReadingMode(mode, resetFolds) {
-    const next = mode === "full" ? "full" : "simple";
-    root.setAttribute("data-reading-mode", next);
-    try { localStorage.setItem(READING_MODE_KEY, next); } catch (_) {}
-    modeBtns.forEach((b) => {
-      const isActive = b.getAttribute("data-reading-mode") === next;
+  const levelBtns = Array.from(document.querySelectorAll(".mode-btn[data-reading-level]"));
+  function normalizeLevel(lv) {
+    if (lv === "beginner" || lv === "intermediate" || lv === "advanced") return lv;
+    if (lv === "full") return "advanced";
+    return "beginner";
+  }
+  function setReadingLevel(level, resetFolds) {
+    const next = normalizeLevel(level);
+    root.setAttribute("data-reading-level", next);
+    root.setAttribute("data-reading-mode", next === "advanced" ? "full" : "simple");
+    try {
+      localStorage.setItem(READING_LEVEL_KEY, next);
+      localStorage.setItem(READING_MODE_KEY, next === "advanced" ? "full" : "simple");
+    } catch (_) {}
+    levelBtns.forEach((b) => {
+      const isActive = b.getAttribute("data-reading-level") === next;
       b.classList.toggle("active", isActive);
       b.setAttribute("aria-pressed", isActive ? "true" : "false");
     });
-    if (resetFolds && next === "simple") {
-      document.querySelectorAll(".math-fold").forEach((wrap) => {
-        wrap.classList.remove("is-open");
-        const t = wrap.querySelector(".math-fold-toggle");
-        if (t) {
-          t.setAttribute("aria-expanded", "false");
-          const lbl = t.querySelector(".math-fold-label");
-          if (lbl) {
-            lbl.textContent = wrap.classList.contains("math-fold-trace")
-              ? "Show step-by-step calculation trace"
-              : "Show formula";
+    if (resetFolds) {
+      if (next !== "advanced") {
+        document.querySelectorAll(".math-fold").forEach((wrap) => {
+          wrap.classList.remove("is-open");
+          const t = wrap.querySelector(".math-fold-toggle");
+          if (t) {
+            t.setAttribute("aria-expanded", "false");
+            const lbl = t.querySelector(".math-fold-label");
+            if (lbl) {
+              lbl.textContent = wrap.classList.contains("math-fold-trace")
+                ? "Show step-by-step calculation trace"
+                : "Show formula";
+            }
           }
-        }
-      });
+        });
+      }
+      if (next === "beginner") {
+        document.querySelectorAll(".code-fold").forEach((wrap) => {
+          wrap.classList.remove("is-open");
+          const t = wrap.querySelector(".code-fold-toggle");
+          if (t) {
+            t.setAttribute("aria-expanded", "false");
+            const lbl = t.querySelector(".code-fold-label");
+            if (lbl) lbl.textContent = "Show Python walkthrough & expected output";
+          }
+        });
+      }
     }
   }
-  const initialMode = root.getAttribute("data-reading-mode") || (function () {
-    try { return localStorage.getItem(READING_MODE_KEY) || "simple"; } catch (_) { return "simple"; }
+  const initialLevel = (function () {
+    try {
+      return root.getAttribute("data-reading-level") || localStorage.getItem(READING_LEVEL_KEY) || localStorage.getItem(READING_MODE_KEY) || "beginner";
+    } catch (_) {
+      return "beginner";
+    }
   })();
-  setReadingMode(initialMode, false);
-  modeBtns.forEach((btn) => {
-    btn.addEventListener("click", () => setReadingMode(btn.getAttribute("data-reading-mode"), true));
+  setReadingLevel(initialLevel, false);
+  levelBtns.forEach((btn) => {
+    btn.addEventListener("click", () => setReadingLevel(btn.getAttribute("data-reading-level"), true));
   });
 
   document.querySelectorAll(".math-fold-toggle").forEach((btn) => {
@@ -223,6 +250,187 @@
       }
     });
   });
+
+  document.querySelectorAll(".code-fold-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const wrap = btn.closest(".code-fold");
+      if (!wrap) return;
+      const open = wrap.classList.toggle("is-open");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      const lbl = btn.querySelector(".code-fold-label");
+      if (lbl) {
+        lbl.textContent = open ? "Hide Python walkthrough" : "Show Python walkthrough & expected output";
+      }
+    });
+  });
+
+  // 1b-extra. Teaser jump buttons, playable audio helper & inline terminology tooltips
+  document.querySelectorAll(".level-jump-btn[data-jump-level]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetLv = btn.getAttribute("data-jump-level");
+      setReadingLevel(targetLv, false);
+    });
+  });
+
+  document.querySelectorAll(".audio-play-btn[data-audio-src]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const src = btn.getAttribute("data-audio-src");
+      if (!src) return;
+      const orig = btn.textContent;
+      btn.textContent = "Playing…";
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const res = await fetch(src);
+        const buf = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(buf);
+        const node = ctx.createBufferSource();
+        node.buffer = decoded;
+        node.connect(ctx.destination);
+        node.onended = () => {
+          btn.textContent = orig;
+          ctx.close().catch(() => {});
+        };
+        node.start(0);
+      } catch (_) {
+        const aud = btn.closest(".audio-demo-card")?.querySelector("audio");
+        if (aud) aud.play().catch(() => {});
+        setTimeout(() => { btn.textContent = orig; }, 600);
+      }
+    });
+  });
+
+  const tips = Array.from(document.querySelectorAll(".term-tip[data-def]"));
+  if (tips.length > 0) {
+    const pop = document.createElement("div");
+    pop.className = "term-popover";
+    pop.setAttribute("role", "tooltip");
+    document.body.appendChild(pop);
+    let activeTip = null;
+    let lastFocusAt = 0;
+    const hidePop = () => {
+      pop.classList.remove("open");
+      activeTip = null;
+    };
+    const showPop = (el) => {
+      const term = el.getAttribute("data-term") || el.textContent.trim();
+      const def = el.getAttribute("data-def") || "";
+      pop.innerHTML = "<strong>" + escHtml(term) + "</strong>" + escHtml(def);
+      pop.classList.add("open");
+      const r = el.getBoundingClientRect();
+      const pr = pop.getBoundingClientRect();
+      const left = Math.max(12, Math.min(window.innerWidth - pr.width - 12, r.left + r.width / 2 - pr.width / 2));
+      const top = r.top > pr.height + 16 ? r.top - pr.height - 8 : Math.min(window.innerHeight - pr.height - 12, r.bottom + 8);
+      pop.style.left = left + "px";
+      pop.style.top = top + "px";
+      activeTip = el;
+    };
+    tips.forEach((el) => {
+      el.addEventListener("pointerenter", () => showPop(el));
+      el.addEventListener("mouseenter", () => showPop(el));
+      el.addEventListener("mouseleave", hidePop);
+      el.addEventListener("focus", () => {
+        lastFocusAt = Date.now();
+        showPop(el);
+      });
+      el.addEventListener("blur", hidePop);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (activeTip === el && pop.classList.contains("open")) hidePop();
+          else showPop(el);
+        } else if (e.key === "Escape") {
+          hidePop();
+        }
+      });
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (Date.now() - lastFocusAt < 250 && activeTip === el) {
+          return;
+        }
+        if (activeTip === el && pop.classList.contains("open")) hidePop();
+        else showPop(el);
+      });
+    });
+    document.addEventListener("click", hidePop);
+    window.addEventListener("scroll", hidePop, { passive: true });
+  }
+
+  // 1c. Persistent localStorage chapter completion tracker
+  const COMPLETED_KEY = "speech-ai-completed-chapters";
+  const TOTAL_CHAPTERS = 28;
+  function loadCompleted() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(COMPLETED_KEY) || "[]");
+      return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : []);
+    } catch (_) {
+      return new Set();
+    }
+  }
+  function saveCompleted(set) {
+    try { localStorage.setItem(COMPLETED_KEY, JSON.stringify(Array.from(set).sort())); } catch (_) {}
+  }
+  function syncProgressUI() {
+    const done = loadCompleted();
+    document.querySelectorAll(".sidebar .nav-link[href*='chapter-']").forEach((a) => {
+      const m = (a.getAttribute("href") || "").match(/(chapter-\d{2})\.html/);
+      if (m) a.classList.toggle("is-completed", done.has(m[1]));
+    });
+    document.querySelectorAll(".sidebar .nav-group").forEach((grp) => {
+      const links = Array.from(grp.querySelectorAll(".nav-link[href*='chapter-']")).filter(
+        (a) => /chapter-\d{2}\.html/.test(a.getAttribute("href") || "")
+      );
+      if (links.length === 0) return;
+      const heading = grp.querySelector(".nav-heading");
+      if (!heading) return;
+      const hit = links.filter((a) => a.classList.contains("is-completed")).length;
+      let badge = heading.querySelector(".nav-progress-count");
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "nav-progress-count";
+        heading.appendChild(badge);
+      }
+      badge.textContent = hit > 0 ? hit + "/" + links.length : "";
+    });
+    const chBtn = document.getElementById("chapter-complete-btn");
+    if (chBtn) {
+      const slug = chBtn.getAttribute("data-chapter-slug");
+      const isDone = slug && done.has(slug);
+      chBtn.classList.toggle("is-done", !!isDone);
+      chBtn.setAttribute("aria-pressed", isDone ? "true" : "false");
+      chBtn.textContent = isDone ? "✓ Completed" : "Mark complete";
+      const st = chBtn.closest(".chapter-complete-bar")?.querySelector(".chapter-complete-status");
+      if (st) {
+        st.textContent = isDone
+          ? done.size + " / " + TOTAL_CHAPTERS + " chapters completed (saved locally)."
+          : "Saved locally in this browser (" + done.size + " / " + TOTAL_CHAPTERS + " done).";
+      }
+    }
+    const dashCount = document.getElementById("progress-dash-count");
+    const dashFill = document.getElementById("progress-dash-fill");
+    if (dashCount) dashCount.textContent = done.size + " / " + TOTAL_CHAPTERS + " chapters completed";
+    if (dashFill) dashFill.style.width = Math.round((done.size / TOTAL_CHAPTERS) * 100) + "%";
+  }
+  const completeBtn = document.getElementById("chapter-complete-btn");
+  if (completeBtn) {
+    completeBtn.addEventListener("click", () => {
+      const slug = completeBtn.getAttribute("data-chapter-slug");
+      if (!slug) return;
+      const done = loadCompleted();
+      if (done.has(slug)) done.delete(slug);
+      else done.add(slug);
+      saveCompleted(done);
+      syncProgressUI();
+    });
+  }
+  const resetBtn = document.getElementById("progress-reset-btn");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      saveCompleted(new Set());
+      syncProgressUI();
+    });
+  }
+  syncProgressUI();
 
   // 2. Sidebar active-tab persistence + mobile drawer backdrop dismissal
   const menuBtn = document.getElementById("menu-toggle");

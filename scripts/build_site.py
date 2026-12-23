@@ -770,7 +770,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ title }} · Speech AI From Scratch</title>
-  <script>(function(){try{var t=localStorage.getItem("speech-ai-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);var m=localStorage.getItem("speech-ai-reading-mode")||"simple";document.documentElement.setAttribute("data-reading-mode",m==="full"?"full":"simple");}catch(_){document.documentElement.setAttribute("data-reading-mode","simple");}})();</script>
+  <script>(function(){try{var t=localStorage.getItem("speech-ai-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);var lv=localStorage.getItem("speech-ai-reading-level");if(!lv){var lm=localStorage.getItem("speech-ai-reading-mode");lv=lm==="full"?"advanced":"beginner";}if(lv!=="beginner"&&lv!=="intermediate"&&lv!=="advanced")lv="beginner";document.documentElement.setAttribute("data-reading-level",lv);document.documentElement.setAttribute("data-reading-mode",lv==="advanced"?"full":"simple");}catch(_){document.documentElement.setAttribute("data-reading-level","beginner");document.documentElement.setAttribute("data-reading-mode","simple");}})();</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="{{ fonts_css }}" rel="stylesheet">
@@ -787,9 +787,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       </a>
     </div>
     <div class="topbar-actions">
-      <div class="mode-switch" role="group" aria-label="Reading mode">
-        <button id="mode-simple" class="mode-btn" type="button" data-reading-mode="simple" title="Keep plain-English explanations, diagrams, and widgets open; tuck heavy math and worked tables into expandable cards">Simple</button>
-        <button id="mode-math" class="mode-btn" type="button" data-reading-mode="full" title="Expand every equation, derivation, and worked numerical calculation"><span class="hide-xs">Full </span>Math</button>
+      <div class="mode-switch" role="group" aria-label="Reading level">
+        <button id="mode-beginner" class="mode-btn" type="button" data-reading-level="beginner" aria-label="Beginner reading level" title="Beginner level: stories, plain English, analogies, visuals, and use cases open; code and heavy math tucked away">Beg<span class="hide-xs">inner</span></button>
+        <button id="mode-intermediate" class="mode-btn" type="button" data-reading-level="intermediate" aria-label="Intermediate reading level" title="Intermediate level: adds step-by-step algorithms, inline Python walkthroughs, and parameter tables">Int<span class="hide-xs">ermediate</span></button>
+        <button id="mode-advanced" class="mode-btn" type="button" data-reading-level="advanced" aria-label="Advanced reading level" title="Advanced level: expands every equation, derivation, variable dictionary, and worked numerical calculation">Adv<span class="hide-xs">anced</span></button>
       </div>
       <button id="search-trigger" class="search-trigger" type="button">
         <span class="label">Search chapters, math, refs…</span>
@@ -906,6 +907,16 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
         {% endif %}
         {{ body_html | safe }}
 
+        {% if active_page.startswith('chapter-') and active_page != 'chapter-19-report-template' %}
+        <div class="chapter-complete-bar" data-chapter-slug="{{ active_page }}">
+          <div class="chapter-complete-copy">
+            <strong>Track your progress</strong>
+            <span class="chapter-complete-status">Saved locally in this browser.</span>
+          </div>
+          <button id="chapter-complete-btn" class="complete-btn" type="button" data-chapter-slug="{{ active_page }}" aria-pressed="false">Mark complete</button>
+        </div>
+        {% endif %}
+
         {% if prev_item or next_item %}
         <nav class="chapter-pager" aria-label="Chapter Navigation">
           <div>
@@ -1005,16 +1016,26 @@ def _protect_fenced_and_math(md_text: str) -> tuple[str, dict[str, str], dict[st
         nonlocal code_idx
         key = f"ZZZCODEBLOCK{code_idx}ZZZ"
         code_idx += 1
-        lang = (m.group(1) or "text").strip()
+        lang = (m.group(1) or "text").strip().lower()
         code = m.group(2)
+        if lang in ("output", "expected", "stdout"):
+            escaped = html.escape(code.rstrip("\n"), quote=False)
+            code_store[key] = (
+                f'<div class="code-output-wrap">'
+                f'<div class="code-output-label">Expected Output</div>'
+                f'<pre class="code-output-pre"><code>{escaped}</code></pre></div>'
+            )
+            return f"\n\n{key}\n\n"
         try:
             lexer = get_lexer_by_name(lang)
         except Exception:
             lexer = guess_lexer(code) if code.strip() else get_lexer_by_name("text")
         formatter = HtmlFormatter(nowrap=False, cssclass="highlight")
         highlighted = highlight(code, lexer, formatter)
+        lang_label = html.escape(lang, quote=False)
         code_store[key] = (
-            f'<div class="code-block-wrap">'
+            f'<div class="code-block-wrap" data-lang="{lang_label}">'
+            f'<span class="code-lang-badge">{lang_label}</span>'
             f'<button class="copy-btn" type="button">Copy</button>'
             f"{highlighted}</div>"
         )
@@ -1177,9 +1198,17 @@ _TRACE_HEADING_RE = re.compile(
 def _apply_accessible_reading_layers(soup: BeautifulSoup) -> int:
     """Style Plain-English cards, tag calculation quizzes, and fold heavy math for Simple mode."""
     for bq in soup.find_all("blockquote"):
-        head_txt = bq.get_text(" ", strip=True).lower()[:48]
+        head_txt = bq.get_text(" ", strip=True).lower()[:64]
         if "in plain english" in head_txt:
             bq["class"] = [*(bq.get("class") or []), "plain-english-card"]
+        elif "a real-world moment" in head_txt or "real-world story" in head_txt:
+            bq["class"] = [*(bq.get("class") or []), "story-card"]
+        elif "why this problem matters" in head_txt:
+            bq["class"] = [*(bq.get("class") or []), "why-card"]
+        elif "everyday analogy" in head_txt:
+            bq["class"] = [*(bq.get("class") or []), "analogy-card"]
+        elif "chapter summary" in head_txt or "key takeaways" in head_txt:
+            bq["class"] = [*(bq.get("class") or []), "summary-card"]
 
     for card in soup.select(".quiz-item"):
         q_div = card.select_one(".quiz-q")
@@ -1252,6 +1281,35 @@ def _apply_accessible_reading_layers(soup: BeautifulSoup) -> int:
         wrap.append(body)
         fold_count += 1
 
+    # 3. Wrap inline Python code blocks + adjacent Expected Output so Beginner mode stays uncluttered
+    for cb in list(soup.select('.code-block-wrap[data-lang="python"]')):
+        if cb.find_parent(class_="math-fold-body") is not None:
+            continue
+        if cb.find_parent(class_="code-fold-body") is not None:
+            continue
+        if cb.find_parent("details") is not None:
+            continue
+        pair = [cb]
+        nxt = cb.next_sibling
+        while nxt is not None and not getattr(nxt, "name", None) and not str(nxt).strip():
+            nxt = nxt.next_sibling
+        if nxt is not None and getattr(nxt, "name", None) == "div" and "code-output-wrap" in (nxt.get("class") or []):
+            pair.append(nxt)
+        wrap = soup.new_tag("div", attrs={"class": "code-fold"})
+        btn = soup.new_tag("button", attrs={"class": "code-fold-toggle", "type": "button", "aria-expanded": "false"})
+        b_badge = soup.new_tag("span", attrs={"class": "code-fold-badge"})
+        b_badge.string = "Python"
+        b_lbl = soup.new_tag("span", attrs={"class": "code-fold-label"})
+        b_lbl.string = "Show Python walkthrough & expected output"
+        btn.append(b_badge)
+        btn.append(b_lbl)
+        body = soup.new_tag("div", attrs={"class": "code-fold-body"})
+        cb.insert_before(wrap)
+        for node in pair:
+            body.append(node.extract())
+        wrap.append(btn)
+        wrap.append(body)
+
     return fold_count
 
 
@@ -1265,6 +1323,12 @@ def render_markdown_document(
     protected, code_store, math_store = _protect_fenced_and_math(md_text)
     md = MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough"])
     raw_html = md.render(protected)
+    raw_html = re.sub(
+        r"<!--\s*level:(intermediate|advanced):start\s*-->",
+        r'<section class="level-section" data-min-level="\1">',
+        raw_html,
+    )
+    raw_html = re.sub(r"<!--\s*level:(intermediate|advanced):end\s*-->", "</section>", raw_html)
 
     for key, val in code_store.items():
         raw_html = raw_html.replace(f"<p>{key}</p>", val).replace(key, val)
@@ -1343,9 +1407,44 @@ def render_markdown_document(
         meta.append(s2)
         if math_fold_count > 0:
             s3 = soup.new_tag("span", attrs={"class": "reading-mode-hint"})
-            s3.string = "Simple mode: heavy math tucked away — click any formula or switch to Full Math"
+            s3.string = "Tip: switch Beginner / Intermediate / Advanced above to change learning depth"
             meta.append(s3)
         h1.insert_after(meta)
+
+    # Add subtle current-level journey banner inside chapter pages
+    if source_file.parent.name == "chapters" and soup.find(attrs={"data-min-level": True}) is not None:
+        banner = BeautifulSoup(
+            '<div class="level-journey-banner" role="note" aria-label="Current learning path">'
+            '<div class="lj-item lj-beginner"><span class="tier-badge tier-beginner">Beginner Path</span> '
+            '<strong>Understand the concept</strong> — everyday analogies, visuals, playable audio, and zero unexplained math.</div>'
+            '<div class="lj-item lj-intermediate"><span class="tier-badge tier-intermediate">Intermediate Path</span> '
+            '<strong>Understand how it works</strong> — adds step-by-step algorithms, numerical intuition, real Python code, and pipeline internals.</div>'
+            '<div class="lj-item lj-advanced"><span class="tier-badge tier-advanced">Advanced Path</span> '
+            '<strong>Mathematics &amp; research</strong> — full derivations, Forward–Backward DP, gradients, tensor contracts, and primary papers.</div>'
+            '</div>',
+            "html.parser",
+        )
+        first_h1 = soup.find("h1")
+        if first_h1 is not None:
+            meta_el = first_h1.find_next_sibling(class_="chapter-meta")
+            (meta_el or first_h1).insert_after(banner)
+
+    if source_file.name == "PROGRESS.md":
+        dash = BeautifulSoup(
+            '<section id="progress-dashboard" class="progress-dashboard" aria-label="Your Reading Progress">'
+            '<div class="progress-dash-head">'
+            '<div><div class="progress-dash-eyebrow">Your Progress (Saved Locally)</div>'
+            '<div id="progress-dash-count" class="progress-dash-count">0 / 28 chapters completed</div></div>'
+            '<button id="progress-reset-btn" class="progress-reset-btn" type="button">Reset</button>'
+            '</div>'
+            '<div class="progress-track"><div id="progress-dash-fill" class="progress-fill" style="width:0%"></div></div>'
+            '</section>',
+            "html.parser",
+        )
+        first_h1 = soup.find("h1")
+        if first_h1 is not None:
+            meta_el = first_h1.find_next_sibling(class_="chapter-meta")
+            (meta_el or first_h1).insert_after(dash)
 
     plain_headings = html.unescape(" ".join(item.text for item in toc))
     body_html = f'<div class="prose">{str(soup)}</div>'
@@ -1822,6 +1921,9 @@ def build_site(out_dir: Path, execute_notebooks: bool = True) -> None:
 
     shutil.copy2(ASSETS_DIR / "textbook.css", out_dir / "assets" / "textbook.css")
     shutil.copy2(ASSETS_DIR / "textbook.js", out_dir / "assets" / "textbook.js")
+    docs_assets = ROOT / "docs" / "assets"
+    if docs_assets.is_dir():
+        shutil.copytree(docs_assets, out_dir / "assets", dirs_exist_ok=True)
     shutil.copy2(ROOT / "docs" / "citations.json", out_dir / "citations.json")
     for dg in DIAGRAM_SPECS:
         _write_diagram_copy(dg["source"], out_dir / dg["raw"])

@@ -220,16 +220,57 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert "Back to 21. TDT Transducers" in tdt_code_page
     assert 'nav-link active" href="../chapters/chapter-21.html"' in tdt_code_page
 
-    # Verify Plain-English guides & Simple vs Full Math progressive disclosure across all 28 chapters
-    assert 'id="mode-simple"' in ch1
-    assert 'id="mode-math"' in ch1
-    assert "speech-ai-reading-mode" in js
+    # Verify 3-level reading system (Beginner / Intermediate / Advanced), progress tracker & Plain-English guides
+    assert 'id="mode-beginner"' in ch1
+    assert 'id="mode-intermediate"' in ch1
+    assert 'id="mode-advanced"' in ch1
+    assert "speech-ai-reading-level" in js
+    assert "speech-ai-completed-chapters" in js
+    assert "chapter-complete-btn" in ch1
     assert "plain-english-card" in css
     assert "math-fold-toggle" in css
+    assert "code-fold-toggle" in css
+    prog_html = (out_dir / "progress.html").read_text(encoding="utf-8")
+    assert 'id="progress-dashboard"' in prog_html
+    assert 'id="progress-reset-btn"' in prog_html
     for n in range(1, 29):
         cn_soup = BeautifulSoup((out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8"), "html.parser")
         assert len(cn_soup.select(".plain-english-card")) >= 1, f"Chapter {n} missing Plain-English guide card"
+
+    # Verify Chapter 4 gold-standard 3-level pilot (Phase 0 refined)
+    ch4_pilot = BeautifulSoup((out_dir / "chapters" / "chapter-04.html").read_text(encoding="utf-8"), "html.parser")
+    assert len(ch4_pilot.select(".story-card")) >= 1, "Chapter 4 should have an opening story card"
+    assert len(ch4_pilot.select(".why-card")) >= 1, "Chapter 4 should have a why-this-matters card"
+    assert len(ch4_pilot.select(".analogy-card")) >= 1, "Chapter 4 should have an everyday analogy card"
+    assert len(ch4_pilot.select(".summary-card")) >= 1, "Chapter 4 should have a closing summary card"
+    assert len(ch4_pilot.select(".use-case-card")) >= 3, "Chapter 4 should have use-case cards"
+    assert len(ch4_pilot.select(".level-journey-banner")) == 1, "Chapter 4 should display the 3-level journey banner"
+    assert len(ch4_pilot.select('section[data-min-level="intermediate"]')) == 1
+    assert len(ch4_pilot.select('section[data-min-level="advanced"]')) == 1
+    assert len(ch4_pilot.select("figure.editorial-fig svg")) == 3, "Chapter 4 should render 3 inline SVG diagrams"
+    assert len(ch4_pilot.select("figure.editorial-illustration img")) == 3, "Chapter 4 should render 3 editorial illustrations/walkthrough"
+    assert len(ch4_pilot.select("audio.demo-audio")) == 1, "Chapter 4 should include playable real audio demo"
+    assert len(ch4_pilot.select(".term-tip[data-def]")) >= 4, "Chapter 4 should include inline glossary tooltips"
+    assert len(ch4_pilot.select(".glossary-card")) >= 5, "Chapter 4 should include a Key Terms Glossary"
+    assert len(ch4_pilot.select(".code-fold")) >= 1, "Chapter 4 should include a collapsible inline Python walkthrough"
+    assert len(ch4_pilot.select(".code-output-wrap")) >= 1, "Chapter 4 should include an Expected Output block"
+    assert len(ch4_pilot.select(".math-fold-eq")) >= 1, "Chapter 4 should fold standalone formulas"
+    assert len(ch4_pilot.select(".math-tag")) >= 2, "Chapter 4 numerical quiz items should carry math-tag"
+    assert (out_dir / "assets" / "audio" / "ch04_cat_sample.wav").is_file()
+    assert (out_dir / "assets" / "images" / "ch04_flipbook_analogy.jpg").is_file()
+    assert (out_dir / "assets" / "images" / "ch04_fast_vs_slow.jpg").is_file()
+    assert (out_dir / "assets" / "images" / "ch04_real_walkthrough.svg").is_file()
+    for fc in ch4_pilot.select("figcaption"):
+        assert "`" not in fc.get_text(), f"Raw backtick in Ch. 4 figcaption: {fc.get_text()}"
+    assert "w4-seq-input" in str(ch4_pilot), "Chapter 4 must retain its interactive CTC widget"
     ch21_soup = BeautifulSoup((out_dir / "chapters" / "chapter-21.html").read_text(encoding="utf-8"), "html.parser")
+    assert len(ch21_soup.select(".story-card")) >= 1, "Chapter 21 should have an opening story card"
+    assert len(ch21_soup.select(".summary-card")) >= 1, "Chapter 21 should have a closing summary card"
+    assert len(ch21_soup.select(".use-case-card")) >= 3, "Chapter 21 should have use-case cards"
+    assert len(ch21_soup.select("figure.editorial-fig svg")) == 4, "Chapter 21 should render all 4 inline SVG diagrams"
+    assert len(ch21_soup.select("figure.editorial-fig svg rect.ef-card-accent")) >= 4
+    for fc in ch21_soup.select("figcaption"):
+        assert "`" not in fc.get_text(), f"Raw backtick in figcaption: {fc.get_text()}"
     assert len(ch21_soup.select(".math-fold-trace")) >= 1, "Chapter 21 should fold its worked trace in Simple mode"
     assert len(ch21_soup.select(".math-fold-eq")) >= 1, "Chapter 21 should fold standalone formulas in Simple mode"
     assert len(ch21_soup.select(".math-tag")) >= 1, "Chapter 21 calculation quiz items should carry math-tag"
@@ -293,7 +334,7 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
         if html_file.parent.name == "diagrams":
             continue
         soup = BeautifulSoup(html_file.read_text(encoding="utf-8"), "html.parser")
-        for tag, attr in [("a", "href"), ("iframe", "src"), ("link", "href"), ("script", "src")]:
+        for tag, attr in [("a", "href"), ("iframe", "src"), ("link", "href"), ("script", "src"), ("img", "src"), ("audio", "src")]:
             for el in soup.find_all(tag):
                 val = el.get(attr)
                 if not val or val.startswith(("http://", "https://", "mailto:", "#", "data:")):

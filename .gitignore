@@ -16,6 +16,7 @@ checkpoints/
 outputs/
 site/
 *.wav
+!docs/assets/audio/*.wav
 *.flac
 *.mp3
 *.ogg
