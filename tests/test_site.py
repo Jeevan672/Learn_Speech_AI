@@ -333,6 +333,43 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert "factorization assumption" in ch21_soup.get_text().lower()
     assert "dur_logits[..., 1:]" in ch21_soup.get_text()
 
+    # Verify Phase 2 3-level chapters (Ch 7, 8, 10, 11, 12, 15) + new audio/SVG assets
+    for n in [7, 8, 10, 11, 12, 15]:
+        cn = BeautifulSoup((out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8"), "html.parser")
+        assert len(cn.select(".level-journey-banner")) == 1, f"Chapter {n} missing 3-level journey banner"
+        assert len(cn.select('section[data-min-level="intermediate"]')) == 1, f"Chapter {n} missing intermediate section"
+        assert len(cn.select('section[data-min-level="advanced"]')) == 1, f"Chapter {n} missing advanced section"
+        assert len(cn.select(".story-card")) >= 1, f"Chapter {n} missing story card"
+        assert len(cn.select(".analogy-card")) >= 1, f"Chapter {n} missing analogy card"
+        assert len(cn.select(".summary-card")) >= 1, f"Chapter {n} missing summary card"
+        assert len(cn.select(".glossary-card")) >= 6, f"Chapter {n} missing glossary cards"
+        assert len(cn.select(".code-fold")) >= 1, f"Chapter {n} missing collapsible inline Python"
+        assert len(cn.select(".code-output-wrap")) >= 1, f"Chapter {n} missing Expected Output"
+    for rel_asset in [
+        "assets/images/ch07_lora_vs_full.svg",
+        "assets/images/ch08_unicode_nfc_bytes.svg",
+        "assets/images/ch10_schwa_two_pass.svg",
+        "assets/images/ch11_tts_pipeline_comparison.svg",
+        "assets/images/ch12_griffin_lim_sc_curve.svg",
+        "assets/images/ch15_speaker_conditioning.svg",
+        "assets/audio/ch10_telugu_palu_vs_paalu.wav",
+        "assets/audio/ch12_orig_speech.wav",
+        "assets/audio/ch12_zero_phase.wav",
+        "assets/audio/ch12_griffin_lim.wav",
+    ]:
+        assert (out_dir / rel_asset).is_file(), f"Missing Phase 2 asset: {rel_asset}"
+    # Guard Part A technical accuracy phrases + Ch. 13 table pipe fix
+    assert "non-monotonic source-to-target alignment" in (out_dir / "chapters" / "chapter-05.html").read_text(encoding="utf-8")
+    ch9_txt = (out_dir / "chapters" / "chapter-09.html").read_text(encoding="utf-8")
+    assert "no autoregressive label-history network" in ch9_txt
+    assert "multiple non-blank tokens" in ch9_txt
+    ch13_txt = (out_dir / "chapters" / "chapter-13.html").read_text(encoding="utf-8")
+    assert "contains no phase information" in ch13_txt
+    assert "`-sum log" not in ch13_txt
+    ch14_txt = (out_dir / "chapters" / "chapter-14.html").read_text(encoding="utf-8")
+    assert "remaining residual error" in ch14_txt
+    assert "OT-CFM" in ch14_txt
+
     idx_html = (out_dir / "index.html").read_text(encoding="utf-8")
     assert "Part VII — Speech Understanding" in idx_html
     assert "Part VIII — Real-Time Voice Agents" in idx_html

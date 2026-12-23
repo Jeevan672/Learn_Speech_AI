@@ -19,11 +19,11 @@ By the end of Chapter 9, you will be able to:
 > Imagine reading **live captions** during a video call — or talking to a phone assistant in traffic. If the app used an offline model that waited 30 seconds before printing a single word, the conversation would feel completely broken. You need words appearing **within a fraction of a second as you speak**, with *no peeking ahead into words you haven't said yet!*
 
 > **Why This Problem Matters:**
-> Chapter 4's **CTC** runs fast, yet forgets the previous word when choosing the next letter. Chapter 5's **Whisper** remembers grammar well, yet its bidirectional 30-second encoder waits for the whole chunk before replying. Real-time voice products needed an architecture that is **both streaming-safe *and* grammar-aware**.
+> Chapter 4's basic **CTC** architecture has **no autoregressive label-history network** — its frame predictions do not explicitly condition on previously emitted symbols. Chapter 5's **Whisper** conditions on emitted text history, yet its bidirectional 30-second encoder waits for the whole chunk before decoding. Real-time voice products need a streaming-safe encoder paired with a label-history decoder.
 
 > **In Plain English (No Math Needed):**
-> - **Conformer (The Ears):** Pairs two strengths — *close-up ears* (catching quick consonants like `/t/` and `/p/`) and *wide context* (linking words across a sentence) — with **strict blinders** so it never peeks at future audio.
-> - **<abbr class="term-tip" tabindex="0" data-term="RNN-T" data-def="Recurrent Neural Network Transducer — a streaming speech recognizer that reads live audio downward on <blank> and emits text rightward while remembering already-written words.">RNN-T</abbr> (The Live Typist):** Keeps a small memory of words already typed so far. At every audio slice it either **waits for the next slice** (`<blank>`, move **down**) or **types a letter right now** (move **right**).
+> - **Conformer (The Ears):** Pairs two strengths — *close-up ears* (catching quick consonants like `/t/` and `/p/`) and *wide context* (linking words across a sentence). **Important:** a default Conformer is *offline*, not automatically streaming! To run live, engineers must explicitly switch its attention to causal or chunked mode, pad its convolutions strictly on the left, and use per-frame normalization.
+> - **<abbr class="term-tip" tabindex="0" data-term="RNN-T" data-def="Recurrent Neural Network Transducer — a streaming speech recognizer that reads live audio downward on <blank> and emits text rightward while conditioning on already-emitted non-blank tokens.">RNN-T</abbr> (The Live Typist):** Keeps an autoregressive text-history network. At each audio frame it can emit **one or more non-blank tokens** (moving **right** without advancing audio time) before outputting **`<blank>`** to step **down** to the next audio frame.
 > - **Chunked streaming:** Audio arrives in tiny packets (e.g., `40–160 ms`); smaller chunks respond faster, while larger chunks give extra context for tricky words.
 
 > **Everyday Analogy:**
@@ -31,11 +31,11 @@ By the end of Chapter 9, you will be able to:
 
 ### Choosing the Right Speech Recognizer (Quick Comparison)
 
-| Architecture | Remembers Written Words? | Live Low-Latency Streaming? | Typical Sweet Spot |
+| Architecture | Autoregressive Label History? | Streaming-Safe by Default? | Typical Sweet Spot |
 |---|---|---|---|
-| **CTC** (Ch. 4) | No (independent frame picks) | Yes | Fast baselines, forced alignment, SSL heads |
-| **Whisper / AED** (Ch. 5) | Yes (full decoder LM) | Hard (30 s chunk encoder) | Offline multilingual transcription & translation |
-| **Conformer + RNN-T** (This Ch.) | **Yes (Prediction LSTM)** | **Yes (time-synchronous)** | Live captions, phone dictation, voice assistants |
+| **CTC** (Ch. 4) | No (no label-history network) | Yes (with causal encoder) | Fast baselines, forced alignment, SSL heads |
+| **Whisper / AED** (Ch. 5) | Yes (full decoder LM) | No (30 s bidirectional encoder) | Offline multilingual transcription & translation |
+| **Conformer + RNN-T** (This Ch.) | **Yes (Prediction LSTM)** | **Only when causal/chunked!** | Live captions, phone dictation, voice assistants |
 
 <div class="level-teaser" data-teaser-for="intermediate">
   <span><strong>Want to see how causal left-padding works, catch the GroupNorm leak, and run the Python verification?</strong> Open the Intermediate path.</span>
@@ -48,7 +48,7 @@ By the end of Chapter 9, you will be able to:
 
 ### 1.1 Causal Padding & The Subtle `GroupNorm` Future-Leakage Trap
 
-A **<abbr class="term-tip" tabindex="0" data-term="Conformer" data-def="A speech encoder sandwiching Self-Attention and a Depthwise Convolution module between two half-step Feed-Forward layers (Macaron layout) for both local and global context.">Conformer</abbr>** ([Gulati et al., 2020](https://arxiv.org/abs/2005.08100); [diagrams/03-conformer.html](../../diagrams/03-conformer.html)) sandwiches Self-Attention and a Depthwise Convolution between two half-step FFNs (`½ FFN₁ → MHSA → Conv → ½ FFN₂`).
+A **<abbr class="term-tip" tabindex="0" data-term="Conformer" data-def="A speech encoder sandwiching Self-Attention and a Depthwise Convolution module between two half-step Feed-Forward layers (Macaron layout). Offline by default unless configured with causal/chunked attention, left-only padding, and per-frame normalization.">Conformer</abbr>** ([Gulati et al., 2020](https://arxiv.org/abs/2005.08100); [diagrams/03-conformer.html](../../diagrams/03-conformer.html)) sandwiches Self-Attention and a Depthwise Convolution between two half-step FFNs (`½ FFN₁ → MHSA → Conv → ½ FFN₂`). **Crucial nuance:** the original Conformer is **not** automatically causal or streaming—both its bidirectional self-attention and symmetric depthwise convolution read future frames unless modified with causal/chunked masking, left-only `(k - 1, 0)` padding, and per-frame normalization.
 
 To stream live, **no past output may depend on unseen future frames**. **Figure 9.1** compares standard offline symmetric padding against causal `(k - 1, 0)` left-padding:
 
@@ -64,7 +64,10 @@ To stream live, **no past output may depend on unseen future frames**. **Figure 
 **Figure 9.2** illustrates the three RNN-T modules ([Graves, 2012](https://arxiv.org/abs/1211.3711); [diagrams/04-rnnt.html](../../diagrams/04-rnnt.html)):
 - **Acoustic Encoder (`f_t`):** Causal Conformer emitting one summary per `20–40 ms` step.
 - **Prediction Network (`g_u`):** LSTM reading *only* already-emitted non-blank words (**blanks never step the LSTM!**).
-- **Joint Network:** Combines `(f_t, g_u)` to pick either **`<blank>` (step DOWN `t → t+1`)** or a **token (step RIGHT `u → u+1`)**, capped at `max_symbols_per_step` to prevent infinite loops!
+- **Joint Network:** Combines `(f_t, g_u)` to pick either **`<blank>` (step DOWN `t → t+1`)** or a **token (step RIGHT `u → u+1`)**. Unlike CTC (at most one symbol per frame), **RNN-T can emit multiple non-blank tokens at the *same* acoustic frame `t`** before a `<blank>` advances time to `t + 1` — capped at `max_symbols_per_step` to prevent infinite horizontal loops!
+
+> **Mini Timeline — Multiple Tokens at One Frame (`t = 1`):**
+> `t=0`: emit `<blank>` → advance to `t=1`. At **`t=1`**: emit `"c"` *(stays at `t=1`, LSTM updates!)* → emit `"a"` *(still at `t=1`, LSTM updates!)* → emit `<blank>` → advance to `t=2`. At `t=2`: emit `"t"` → emit `<blank>` → done! Notice `U = 3` tokens emitted across `T = 3` frames with **two** tokens bursting out of frame `t=1`.
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 220" role="img" aria-labelledby="fig-ch9-lat-title fig-ch9-lat-desc" xmlns="http://www.w3.org/2000/svg">

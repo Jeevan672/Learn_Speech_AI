@@ -18,7 +18,7 @@ By the end of Chapter 5, you will be able to:
 > **A Real-World Moment:**
 > Imagine your friend sends a short Hindi voice note: **`"मैंने खाना खाया"`** (*word-for-word: "I · food · ate"*).
 > - If your phone **transcribes** it in Hindi, the output stays in the exact same order you heard: `मैंने → खाना → खाया`.
-> - If your phone **translates** it into English, it has to **jump ahead to the end of the audio first** to say **`"ate"`**, then jump back to the middle for **`"food"`**: **`"I → ate → food"`**!
+> - If your phone **translates** it into English, the spoken word order and target word order no longer line up left-to-right: **`"I → ate → food"`**! Intuitively, it feels like glancing at the verb at the end (`खाया` → `"ate"`) before reading the object in the middle (`खाना` → `"food"`). Technically, this illustrates **non-monotonic source-to-target alignment** — the decoder is *not* literally moving a playhead forward and backward inside the audio file; instead, the encoder summarizes the whole clip into memory first, and each decoder step scores soft attention weights over *all* encoded frames at once.
 
 <div class="audio-demo-card">
   <div class="audio-demo-head">
@@ -33,7 +33,7 @@ By the end of Chapter 5, you will be able to:
 </div>
 
 > **Why This Problem Matters:**
-> In Chapter 4, **CTC** walked cleanly left-to-right — great for ordinary transcription (including monolingual Hindi or Telugu!), but it had two ceilings: **(1)** it didn't keep an internal memory of words already written when choosing the next letter, and **(2)** it couldn't freely jump around the audio to reorder translated phrases! Modern global assistants need a listener that can **glance anywhere across the whole sentence** while remembering every word it has written so far.
+> In Chapter 4, **CTC** aligned audio and text monotonically left-to-right — great for ordinary transcription (including monolingual Hindi or Telugu!), but it had two ceilings: **(1)** the basic CTC architecture has no internal autoregressive label-history network conditioning on previously emitted symbols, and **(2)** monotonic alignment cannot naturally reorder phrases during cross-lingual speech translation! Modern sequence-to-sequence models encode the full clip into memory so each decoding step can attend flexibly over every encoded frame while conditioning on already-written tokens.
 
 > **In Plain English (No Math Needed):**
 > - **Attention = a smart spotlight:** Instead of locking rigidly to one audio slice at a time, the model asks *"which moments in this recording help me write the next word?"* and blends the best clues together.
@@ -126,7 +126,7 @@ One subtle mistake trips up many learners: **Hindi speech recognition does *not*
   <rect class="ef-card-accent" x="568" y="120" width="96" height="36" rx="5"/><text class="ef-title" x="616" y="143" text-anchor="middle">ate</text>
   <rect class="ef-card-accent" x="696" y="120" width="96" height="36" rx="5"/><text class="ef-title" x="744" y="143" text-anchor="middle">food</text>
 </svg>
-<figcaption><strong>Figure 5.2 — Why Alignment Differs for ASR vs. Translation:</strong> Ordinary Hindi transcription stays monotonic (<code>1→2→3</code>), so CTC handles it cleanly. Direct Hindi-to-English <em>speech translation</em> must swap positions (<code>1→3→2</code>), which unconstrained cross-attention supports naturally.</figcaption>
+<figcaption><strong>Figure 5.2 — Monotonic ASR vs. Non-Monotonic Speech Translation:</strong> Ordinary Hindi transcription keeps spoken order (<code>1→2→3</code>), so CTC handles it cleanly. Direct Hindi-to-English <em>speech translation</em> exhibits non-monotonic source-to-target alignment (<code>1→3→2</code>); cross-attention supports this by scoring every encoded audio frame at each decoder step rather than enforcing a left-to-right cursor.</figcaption>
 </figure>
 
 **Whisper** ([Radford et al., 2022](https://arxiv.org/abs/2212.04356)) puts both jobs inside one **Encoder–Decoder** model ([diagrams/02-whisper.html](../../diagrams/02-whisper.html)): you simply tell the decoder which job you want with tiny tag tokens at the start — `<|hi|><|transcribe|>` for Hindi text, or `<|hi|><|translate|>` for English translation!

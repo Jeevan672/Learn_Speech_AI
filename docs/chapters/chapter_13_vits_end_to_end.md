@@ -19,7 +19,7 @@ By the end of Chapter 13, you will be able to:
 > Have you noticed how older AI voices sound almost right — clear words, decent pitch — yet subtly **flat, buzzy, or muffled**, like someone speaking through a tinny phone? That robotic sheen often comes from **passing speech through a blurry middle step**: first predicting an averaged spectrogram, then asking a second separate network to guess back the missing crispness.
 
 > **Why This Problem Matters:**
-> In Chapters 11 and 12, **two-stage TTS** (*Text → Mel spectrogram*, then *Mel → Waveform*) trained two separate kitchens with different losses. Smooth L1/MSE loss blurred fine phase and harmonic texture inside kitchen #1, leaving kitchen #2 (HiFi-GAN) guessing details that were never passed along!
+> In Chapters 11 and 12, **two-stage TTS** (*Text → Mel spectrogram*, then *Mel → Waveform*) trained two separate kitchens with different losses. Remember a crucial acoustic fact: **a mel-magnitude spectrogram contains no phase information at all** — phase is discarded during STFT magnitude extraction *before* the acoustic model ever trains. Kitchen #1's L1/MSE regression instead **oversmooths magnitude details** (averaging over equally plausible pitch/harmonic variations into blurry mel frames). Kitchen #2 (the vocoder, trained with adversarial GAN, feature-matching, and multi-resolution spectral losses) must then hallucinate *both* the missing phase *and* the lost fine harmonic texture from those smoothed, compressed mels — creating train-test mismatch whenever predicted mels diverge from ground-truth mels!
 
 > **In Plain English (No Math Needed):**
 > - **One unified model:** **VITS** ([Kim et al., 2021](https://arxiv.org/abs/2106.06103)) goes straight from **text → crisp waveform** inside one end-to-end training loop.
@@ -146,7 +146,7 @@ TinyVITS End-to-End Inference    │ length_scale=1.15 -> waveform=(1, 1, 320)
 
 | Failure Mode | Symptom | Exact Fix |
 |---|---|---|
-| **Missing Jacobian `-log_det`** | Flow blows up (`s → ∞`) | Always include `-sum log |det J|` inside KL loss |
+| **Missing Jacobian `-log_det`** | Flow blows up (`s → ∞`) | Always include $-\sum \log \lvert\det J\rvert$ inside KL loss |
 | **Posterior collapse** | Robotic flat buzzing (`KL ≈ 0`) | Balance KL annealing with Mel + MPD adversarial losses |
 | **Non-zero flow init** | Diverges in first 200 steps | Zero-initialize final Conv1d (`identity at init`, `log_det = 0`) |
 | **Unbounded `exp(logs)`** | `NaN` in inverse pass | Clamp `logs = tanh(raw_s) * 2.0` |
@@ -207,7 +207,7 @@ $$\mathcal{L}_{\text{kl}} = \mathbb{E}_{z \sim q}\!\left[\log q(z \mid y) - \log
 
 <dl class="glossary-grid">
   <div class="glossary-card"><dt>VITS</dt><dd>Single-stage TTS fusing text encoder, normalizing flow, MAS aligner, and HiFi-GAN waveform decoder.</dd></div>
-  <div class="glossary-card"><dt>Two-Stage Mismatch</dt><dd>Quality loss caused by training Mel prediction and vocoder reconstruction separately.</dd></div>
+  <div class="glossary-card"><dt>Two-Stage Mismatch</dt><dd>Error gap between smoothed, phase-free predicted mels and the real ground-truth mels a separately trained vocoder expects.</dd></div>
   <div class="glossary-card"><dt>Normalizing Flow</dt><dd>Reversible neural mapping turning rich speech latents into simple Gaussians and back cleanly.</dd></div>
   <div class="glossary-card"><dt>MAS</dt><dd>Dynamic program automatically discovering monotonic phoneme durations without an external aligner.</dd></div>
   <div class="glossary-card"><dt>Jacobian Determinant</dt><dd>Tracks how much a reversible transformation stretches or squeezes probability volume.</dd></div>

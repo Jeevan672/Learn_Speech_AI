@@ -31,8 +31,8 @@ This page separates **two different things** so they are never confused:
 | **4** | **3-Level Edition** | HMM, GMM, CTC, real `"cat"` audio walkthrough & illustrations | [Chapter 4](chapters/chapter_04_hmm_gmm_ctc.md) | `phase2_asr/ctc.py` · `labs/part_02/chapter_04_ctc.py` | `test_phase2_asr.py` |
 | **5** | **3-Level Edition** | Attention, Transformers, Whisper, Hindi `1→3→2` audio clip & heatmap | [Chapter 5](chapters/chapter_05_transformers_whisper.md) | `phase2_asr/whisper_runner.py` · `labs/part_02/chapter_05_whisper.py` | `test_phase2_asr.py` |
 | **6** | **3-Level Edition** | Wav2Vec 2.0, HuBERT, XLS-R, receptive-field SVG & SSL intuition | [Chapter 6](chapters/chapter_06_ssl_wav2vec2_hubert.md) | `phase2_asr/ssl_features.py` · `labs/part_02/chapter_06_ssl.py` | `test_phase2_asr.py` |
-| **7** | Legacy Edition | Fine-tuning, tokenizers, decoding, beam search, LoRA | [Chapter 7](chapters/chapter_07_finetuning_decoding.md) | `phase2_asr/finetune.py` · `labs/part_02/chapter_07_finetune_decode.py` | `test_phase2_asr.py` |
-| **8** | Legacy Edition | Multilingual ASR, LID, code-switching (`en/hi/te`) | [Chapter 8](chapters/chapter_08_multilingual_indic.md) | `phase2_asr/multilingual.py` · `labs/part_02/chapter_08_multilingual.py` | `test_phase2_asr.py` |
+| **7** | **3-Level Edition** | Tokenizers, CTC prefix beam search, shallow LM & LoRA SVG | [Chapter 7](chapters/chapter_07_finetuning_decoding.md) | `phase2_asr/finetune.py` · `labs/part_02/chapter_07_finetune_decode.py` | `test_phase2_asr.py` |
+| **8** | **3-Level Edition** | Multilingual ASR, LID, Unicode NFC SVG & code-switching (`en/hi/te`) | [Chapter 8](chapters/chapter_08_multilingual_indic.md) | `phase2_asr/multilingual.py` · `labs/part_02/chapter_08_multilingual.py` | `test_phase2_asr.py` |
 | **9** | **3-Level Edition** | Conformer, RNN-T, streaming causality SVG & lattice lab | [Chapter 9](chapters/chapter_09_conformer_rnnt_streaming.md) | `phase2_asr/streaming.py` · `labs/part_02/chapter_09_streaming.py` | `test_phase2_asr.py` |
 
 ## Part III — Text-to-Speech Synthesis (TTS)
@@ -41,12 +41,12 @@ This page separates **two different things** so they are never confused:
 
 | Ch. | Editorial Status | Topics | Chapter | Code & Lab | Tests |
 |---:|---|---|---|---|---|
-| **10** | Legacy Edition | Text normalization, phonemes, graphemes, G2P (`en/hi/te`) | [Chapter 10](chapters/chapter_10_text_frontend_g2p.md) | `phase3_tts/text_frontend.py` · `labs/part_03/chapter_10_frontend.py` | `test_phase3_tts.py` |
-| **11** | Legacy Edition | Tacotron 2, FastSpeech 2, acoustic models | [Chapter 11](chapters/chapter_11_tacotron2_fastspeech2.md) | `phase3_tts/acoustic.py` · `labs/part_03/chapter_11_acoustic.py` | `test_phase3_tts.py` |
-| **12** | Legacy Edition | WaveNet, WaveGlow, HiFi-GAN, Vocos | [Chapter 12](chapters/chapter_12_vocoders_griffin_hifigan_vocos.md) | `phase3_tts/vocoder.py` · `labs/part_03/chapter_12_vocoder.py` | `test_phase3_tts.py` |
+| **10** | **3-Level Edition** | Text normalization, phonemes, Telugu audio pair & schwa SVG (`en/hi/te`) | [Chapter 10](chapters/chapter_10_text_frontend_g2p.md) | `phase3_tts/text_frontend.py` · `labs/part_03/chapter_10_frontend.py` | `test_phase3_tts.py` |
+| **11** | **3-Level Edition** | Tacotron 2 vs. FastSpeech 2 SVG, Length Regulator & Variance Adaptor | [Chapter 11](chapters/chapter_11_tacotron2_fastspeech2.md) | `phase3_tts/acoustic.py` · `labs/part_03/chapter_11_acoustic.py` | `test_phase3_tts.py` |
+| **12** | **3-Level Edition** | Real 3-way vocoder audio, Griffin–Lim curve, HiFi-GAN & Vocos | [Chapter 12](chapters/chapter_12_vocoders_griffin_hifigan_vocos.md) | `phase3_tts/vocoder.py` · `labs/part_03/chapter_12_vocoder.py` | `test_phase3_tts.py` |
 | **13** | **3-Level Edition** | VITS, normalizing flows, MAS DP trace SVG & interactive grid | [Chapter 13](chapters/chapter_13_vits_end_to_end.md) | `phase3_tts/vits_pipeline.py` · `labs/part_03/chapter_13_vits.py` | `test_phase3_tts.py` |
 | **14** | **3-Level Edition** | RVQ residual SVG, VALL-E & OT flow-matching ODE stepper | [Chapter 14](chapters/chapter_14_modern_codecs_flow_matching.md) | `phase3_tts/modern_tts.py` · `labs/part_03/chapter_14_modern_tts.py` | `test_phase3_tts.py` |
-| **15** | Legacy Edition | Speaker embeddings, GST, voice cloning (`en/hi/te`) | [Chapter 15](chapters/chapter_15_multispeaker_voice_cloning.md) | `phase3_tts/multispeaker.py` · `labs/part_03/chapter_15_cloning.py` | `test_phase3_tts.py` |
+| **15** | **3-Level Edition** | Speaker embeddings, GST, FiLM cloning SVG, consent & safety (`en/hi/te`) | [Chapter 15](chapters/chapter_15_multispeaker_voice_cloning.md) | `phase3_tts/multispeaker.py` · `labs/part_03/chapter_15_cloning.py` | `test_phase3_tts.py` |
 
 ## Part IV — Production & Voice AI Systems
 

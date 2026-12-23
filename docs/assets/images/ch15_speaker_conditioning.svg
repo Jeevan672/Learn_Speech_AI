@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 212" role="img" aria-label="Comparing single-speaker TTS with zero-shot voice cloning using speaker embeddings, style tokens, consent gate, and watermarking">
+  <defs>
+    <marker id="sp15a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" fill="#4f5d75"/></marker>
+    <marker id="sp15r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 2 L 8 5 L 1 8 z" fill="#bf4520"/></marker>
+  </defs>
+  <rect x="0" y="0" width="820" height="212" rx="10" fill="#faf8f4" stroke="#d9d4c7"/>
+  <text x="410" y="26" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="#4f5d75" letter-spacing="1">ORDINARY TTS (1 FIXED VOICE)  VS.  ZERO-SHOT CLONING (SEPARATE "WHO" FROM "WHAT")</text>
+
+  <rect x="24" y="46" width="210" height="52" rx="7" fill="#ffffff" stroke="#d9d4c7" stroke-width="1.5"/>
+  <text x="129" y="69" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#222533">Ordinary TTS (Ch. 11–13)</text>
+  <text x="129" y="88" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#4f5d75">Text → 1 baked-in voice</text>
+  <line x1="236" y1="72" x2="294" y2="72" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#sp15a)"/>
+  <rect x="298" y="46" width="224" height="52" rx="7" fill="#ffffff" stroke="#d9d4c7" stroke-width="1.5"/>
+  <text x="410" y="69" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#222533">Need a new speaker?</text>
+  <text x="410" y="88" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#4f5d75">Retrain / fine-tune hours!</text>
+
+  <rect x="24" y="120" width="160" height="72" rx="7" fill="#fff4ef" stroke="#bf4520" stroke-width="1.8"/>
+  <text x="104" y="144" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="700" fill="#bf4520">1. CONSENT GATE</text>
+  <text x="104" y="164" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#222533">3–5 s Ref Audio</text>
+  <text x="104" y="181" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#4f5d75">consent_verified=True</text>
+  <line x1="186" y1="156" x2="218" y2="156" stroke="#bf4520" stroke-width="1.6" marker-end="url(#sp15r)"/>
+  <rect x="222" y="120" width="176" height="72" rx="7" fill="#eef2f8" stroke="#2e5aa8" stroke-width="1.6"/>
+  <text x="310" y="144" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="700" fill="#2e5aa8">2. VOICEPRINT + STYLE</text>
+  <text x="310" y="164" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#222533">e_spk (‖e‖₂=1) + GST</text>
+  <text x="310" y="181" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4f5d75">Who + how they speak</text>
+  <line x1="400" y1="156" x2="432" y2="156" stroke="#bf4520" stroke-width="1.6" marker-end="url(#sp15r)"/>
+  <rect x="436" y="120" width="180" height="72" rx="7" fill="#ffffff" stroke="#bf4520" stroke-width="1.6"/>
+  <text x="526" y="144" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="700" fill="#bf4520">3. FILM CONDITIONING</text>
+  <text x="526" y="164" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#222533">(1 + γ)·h_text + β</text>
+  <text x="526" y="181" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4f5d75">EN/HI/TE text stays intact</text>
+  <line x1="618" y1="156" x2="650" y2="156" stroke="#bf4520" stroke-width="1.6" marker-end="url(#sp15r)"/>
+  <rect x="654" y="120" width="142" height="72" rx="7" fill="#eef2f8" stroke="#2e5aa8" stroke-width="1.8"/>
+  <text x="725" y="144" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="700" fill="#2e5aa8">4. AUDIT + MARK</text>
+  <text x="725" y="164" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#222533">SECS &amp; Watermark</text>
+  <text x="725" y="181" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#4f5d75">Zero-shot · safe</text>
+</svg>

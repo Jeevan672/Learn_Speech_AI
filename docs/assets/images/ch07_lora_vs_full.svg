@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 230" role="img" aria-label="Full fine-tuning 18.00 MiB vs LoRA rank 8 2.28 MiB on a 1024x1024 matrix">
+  <rect x="0" y="0" width="820" height="230" rx="10" fill="#faf8f4" stroke="#d9d4c7"/>
+  <text x="205" y="28" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="#4f5d75" letter-spacing="1">FULL FINE-TUNING (18.00 MiB / MATRIX)</text>
+  <rect x="115" y="46" width="180" height="126" rx="8" fill="#ffffff" stroke="#bf4520" stroke-width="2"/>
+  <text x="205" y="96" text-anchor="middle" font-family="Georgia,serif" font-size="18" font-weight="600" fill="#222533">W₀ (1024 × 1024)</text>
+  <text x="205" y="120" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#bf4520">1,048,576 trainable</text>
+  <text x="205" y="140" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#4f5d75">18 bytes/param in AdamW</text>
+  <text x="205" y="198" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#4f5d75">Stores grads + m + v for every single weight</text>
+
+  <line x1="410" y1="22" x2="410" y2="208" stroke="#d9d4c7" stroke-dasharray="4 4"/>
+
+  <text x="615" y="28" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="#2e5aa8" letter-spacing="1">LORA RANK r = 8 (2.28 MiB · 7.9× SMALLER)</text>
+  <rect x="444" y="46" width="136" height="126" rx="8" fill="#eef2f8" stroke="#2e5aa8" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="512" y="96" text-anchor="middle" font-family="Georgia,serif" font-size="16" font-weight="600" fill="#222533">Frozen W₀</text>
+  <text x="512" y="118" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#2e5aa8">2.00 MiB (BF16)</text>
+  <text x="512" y="138" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#4f5d75">0 grads · 0 m/v</text>
+
+  <text x="600" y="114" text-anchor="middle" font-family="Georgia,serif" font-size="22" font-weight="700" fill="#222533">+</text>
+
+  <rect x="622" y="46" width="44" height="106" rx="6" fill="#fff4ef" stroke="#bf4520" stroke-width="2"/>
+  <text x="644" y="92" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" font-weight="700" fill="#bf4520">B</text>
+  <text x="644" y="110" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" fill="#4f5d75">1024×8</text>
+  <text x="644" y="140" text-anchor="middle" font-family="ui-monospace,monospace" font-size="8.5" fill="#bf4520">init 0</text>
+
+  <text x="678" y="102" text-anchor="middle" font-family="Georgia,serif" font-size="18" fill="#4f5d75">×</text>
+
+  <rect x="692" y="78" width="96" height="42" rx="6" fill="#fff4ef" stroke="#bf4520" stroke-width="2"/>
+  <text x="740" y="96" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" font-weight="700" fill="#bf4520">A (8×1024)</text>
+  <text x="740" y="112" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" fill="#4f5d75">random init</text>
+
+  <text x="706" y="172" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#bf4520">16,384 trainable (0.28 MiB)</text>
+  <text x="615" y="198" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#4f5d75">1.56% of params · merges back into W₀ at inference (0 extra latency!)</text>
+</svg>
