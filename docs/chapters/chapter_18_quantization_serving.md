@@ -1,91 +1,62 @@
-# Chapter 18 — Quantization, Dynamic Batching & Production Voice Serving
+# Chapter 18 — INT8 Quantization, Dynamic Batching & Production Voice Serving
 
-> **Chapter Goal:** Shrink speech models onto commodity CPUs and Apple Silicon (`arm64`) safely via **symmetric per-channel INT8 quantization**, maximize GPU/CPU utilization via **length-bucketed dynamic batching**, expose **FastAPI REST & WebSocket streaming endpoints**, and wire Prometheus **observability metrics** (`labs/part_04/chapter_18_serving.py`).  
-> **Code Module:** [`src/speech_ai/phase4_prod/serving.py`](../../src/speech_ai/phase4_prod/serving.py)  
-> **Interactive Notebook:** [`notebooks/04_production_speech_ai.ipynb`](../../notebooks/04_production_speech_ai.ipynb)
+> **Chapter Goal:** Turn an accurate but bulky model into a fast, affordable, observable service—mastering **symmetric per-channel INT8 quantization**, **Apple Silicon (`arm64`) vs. GPU serving**, **length-bucketed dynamic batching**, **streaming FastAPI REST/WebSocket scaffolds**, and **bounded Prometheus monitoring** ([`labs/part_04/chapter_18_serving.py`](../../labs/part_04/chapter_18_serving.py)).  
+> **Code Module:** [`src/speech_ai/phase4_prod/serving.py`](../../src/speech_ai/phase4_prod/serving.py) · **Notebook:** [`notebooks/04_production_speech_ai.ipynb`](../../notebooks/04_production_speech_ai.ipynb)
 
 ---
 
 ## Learning Objectives
 
-By the end of Chapter 18, you will deploy efficient, observable speech services without hardware traps:
+By the end of Chapter 18, you will be able to:
 
-1. Derive **Symmetric Per-Channel INT8 Quantization**, compute exact memory savings (`FP32` vs `INT8`), and explain why PyTorch `MultiheadAttention` fast-paths expect a `.weight` property on quantized linear wrappers.
-2. Avoid the **Apple Silicon (`arm64`) Quantization Trap**—using portable weight quantization, **ONNX Runtime Dynamic INT8 Quantization** ([ONNX Runtime Docs](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html)), or **[`torchao`](https://github.com/pytorch/ao)** rather than x86-only `fbgemm` eager backends.
-3. Build a **length-sorting `DynamicBatchQueue`** reducing zero-padding FLOPs across mixed utterance lengths.
-4. Expose `/health`, Prometheus `/metrics`, `POST /v1/transcribe`, and bi-directional **WebSocket `/v1/stream-asr`** via **[FastAPI](https://fastapi.tiangolo.com/)** (`create_fastapi_app`).
+1. **Beginner:** Explain in plain English why **inference** differs from **training**, how **INT8 quantization** shrinks model weights nearly `4×`, why **dynamic batching** cuts wasted compute, and why **monitoring** catches failures early.
+2. **Intermediate:** Measure exact **storage compression** (`MLP 3.89×` vs `hybrid TTS 1.39×`), distinguish **storage savings from real kernel speedups**, avoid **Apple Silicon (`arm64`) `fbgemm` crashes**, and wire FastAPI + bounded Prometheus `/metrics`.
+3. **Advanced:** Derive **per-channel symmetric INT8 quantization**, compare **PTQ vs. QAT & calibration**, analyze **CPU vs. GPU memory-bandwidth limits**, and preserve PyTorch `MultiheadAttention` `.weight` compatibility.
+
+---
+
+> **A Real-World Moment:**
+> Your Speech AI model wins every benchmark from Chapter 17—then you try deploying it! One request hogs `2 GB` of memory, short `"Yes"` clips wait behind `15 s` uploads filled with blank padding zeros, and server RAM creeps upward until it crashes overnight.
+>
+> **How do engineers shrink, batch, serve, and monitor Speech AI reliably on real laptops and GPUs?**
+
+> **Why This Problem Matters:**
+> Training runs once; **inference runs millions of times!** Memory bandwidth, padding waste, caching, concurrency, and safe error handling decide whether your product feels instant and affordable—or bankrupts your cloud bill.
 
 > **In Plain English (No Math Needed):**
-> Huge neural models can run sluggishly or run out of memory on everyday laptops and phones. This chapter shows three practical tricks for **serving voice AI efficiently**:
-> - **Quantization (INT8):** Shrink bulky 32-bit decimal weights into compact 8-bit integers (almost `4×` smaller storage!), using one scale per row (*per-channel*) so a single giant outlier doesn't squash quiet numbers to zero. *(Note: real speedups also require fused INT8 compute kernels like ONNX Runtime.)*
-> - **Dynamic Batching:** Group similar-length clips together so short requests aren't stuck waiting on long ones filled with blank padding.
-> - **Clean API & Bounded Metrics:** Expose REST/WebSocket endpoints with fixed-size latency history so long-running servers never leak memory.
+> Think of Chapter 18 as **packing and running a fast restaurant kitchen**:
+> - **<abbr class="term-tip" tabindex="0" data-term="INT8 Quantization" data-def="Storing neural network weights as compact 8-bit integers (-127..127) instead of bulky 32-bit floats — almost 4× smaller weight storage!">Quantization (INT8)</abbr>:** Shrink bulky 32-bit decimal weights into compact 8-bit integers — almost **`4×` smaller**! Use one scale per row (*per-channel*) so one huge number doesn't squash quiet numbers to zero. *(Important: real speedups also need fused INT8 compute kernels like ONNX Runtime or `torchao`!)*
+> - **<abbr class="term-tip" tabindex="0" data-term="Dynamic Batching" data-def="Grouping requests of similar length together inside a short wait window so GPUs spend compute on real audio instead of blank zero padding.">Dynamic Batching</abbr>:** Seat small orders together so short clips aren't stuck padded out to long ones.
+> - **<abbr class="term-tip" tabindex="0" data-term="Streaming & Caching" data-def="Sending audio chunks over persistent WebSockets and keeping KV/encoder caches warm instead of restarting per frame.">Streaming & Caching</abbr>:** Keep a persistent **WebSocket** open for live voice instead of re-dialing HTTP every `100 ms`.
+> - **<abbr class="term-tip" tabindex="0" data-term="Bounded Telemetry" data-def="Tracking live request counts, errors, and p95 latency inside fixed-size memory (deque) so long-running servers never leak RAM.">Monitoring &amp; Failures</abbr>:** Track request counts, error rates, and **`p95` latency** in fixed-size memory so metrics never leak RAM!
 
----
+> **Everyday Analogy *(and Its Limit)*:**
+> Think of **quantization** like rounding grocery bills to the nearest dollar instead of fractions of a cent: your notebook gets much smaller and almost just as accurate! *(Limit: rounding **too** aggressively, or using one giant rounding rule for both diamonds and pencils, wipes out tiny details!)*
 
-## 1. Quantization & Memory Bandwidth: Why Speech Models Are Memory-Bound
+### Measured Before-and-After: Storage Compression & Padding Waste
 
-Speech Transformers spend `> 70%` of autoregressive decode time **streaming weight matrices from DRAM into registers**, not computing arithmetic! Cutting weights from `32-bit float` (`4 bytes`) down to `8-bit integer` (`1 byte`) cuts DRAM traffic nearly **`4x`** with tiny accuracy loss.
+<figure class="editorial-illustration">
+  <img src="../assets/images/ch18_int8_vs_fp32_bar.svg" alt="Measured INT8 weight storage compression for pure 3-layer Linear MLP (3.89x) versus hybrid TinyFastSpeech2 (1.387x), plus mixed (58.3%) vs bucketed (3.8%) padding waste">
+  <figcaption><strong>Figure 18.1 — Measured Storage &amp; Padding Savings in This Repo:</strong> Left: real <code>quantize_model_int8()</code> byte counts comparing a pure Linear MLP (<code>401.6 KB → 103.2 KB</code>, <strong><code>3.890×</code></strong>) against hybrid <code>TinyFastSpeech2</code> (<code>874.9 KB → 631.0 KB</code>, <strong><code>1.387×</code></strong> because embeddings/convs stay FP32!). Right: zero-padding waste on <code>[20, 30, 200]</code> frames drops from <strong><code>58.3%</code> → <code>3.8%</code></strong> when bucketed by length.</figcaption>
+</figure>
 
-Given output channel row $W_{o,:}$ of a `Linear` layer (`Int8QuantizedLinear` in [`serving.py`](../../src/speech_ai/phase4_prod/serving.py)):
-
-$$
-\begin{aligned}
-s_o &= \frac{\max\bigl(\max_i |W_{o,i}|,\, \epsilon\bigr)}{127}, \qquad \hat{W}_{o,i} = s_o \, Q_{o,i}, \\
-Q_{o,i} &= \text{clip}\!\left(\text{round}\!\left(\frac{W_{o,i}}{s_o}\right), -127, 127\right) \in \{-127, \dots, 127\}
-\end{aligned}
-$$
-
-*(Clamping the row maximum below by $\epsilon = 10^{-8}$ prevents division-by-zero on dead all-zero rows.)* Notice the critical distinction between **INT8 weight storage** and **INT8 compute kernels**: portable `Int8QuantizedLinear` is an **INT8 weight-storage demonstration** that dequantizes `int8` weights back to `fp32` before calling `F.linear()`—it gives `~3.8x` storage compression and numerical verification anywhere, while actual wall-clock latency speedups require dispatching packed integers to fused INT8 GEMM kernels (`ONNX Runtime`, `torchao`, or `qnnpack`) and benchmarking end-to-end against `FP16`/`FP32`.
-
-> **Why Per-Channel Scales Beat Per-Tensor Scales:** Different output heads in attention and Conformer layers have wildly different magnitudes (`10x` spread). One shared tensor scale crushes quiet channels into `-1/0/+1`, whereas per-row scales keep almost full 8-bit dynamic range per neuron at negligible overhead!
-
-> **Apple Silicon (`arm64`) Safety Rule:** Deprecated PyTorch eager quantization defaults to x86 `fbgemm` kernels, throwing `NotImplementedError` or crashing on macOS M-series chips! In production:
-> - On `arm64`, select `"qnnpack"` if using legacy PyTorch engines, OR better yet:
-> - Export to **ONNX Runtime** ([quantization docs](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html)) / **[`torchao`](https://github.com/pytorch/ao)**, OR wrap weights in portable `Int8QuantizedLinear` (`check_quantization_backends`)! Notice in Chapter 20 our `TinyFastSpeech2` uses `nn.TransformerEncoder` whose fast-path directly accesses `.self_attn.out_proj.weight`—exposing `@property def weight` on `Int8QuantizedLinear` guarantees seamless PyTorch drop-in compatibility!
-
-### 1.1 Worked Numerical Trace: Per-Tensor vs. Per-Channel INT8 Quantization
-Quantize a `2 × 4` Linear weight matrix mixing one outlier neuron row with one quiet neuron row:
-$$W = \begin{bmatrix} 10.0 & -5.0 & 2.5 & 0.0 \\ 0.10 & -0.05 & 0.02 & 0.00 \end{bmatrix}$$
-
-| Scheme | Scale(s) | Quantized `Q` (`int8`) | Dequantized Row 1 (`W_hat[1]`) | Row 1 MAE | Total Matrix MAE |
-|---|---|---|---|---|---|
-| **Per-Tensor INT8** | Shared $s = \frac{10.0}{127} = 0.07874$ | `[[127,-64,32,0], [1,-1,0,0]]` | `[0.07874, -0.07874, 0.0, 0.0]` *(erases `0.02`!)* | `0.017500` | `0.016132` |
-| **Per-Channel INT8** (`Int8QuantizedLinear`) | $s_0 = 0.07874$, $s_1 = \frac{0.10}{127} = 0.0007874$ | `[[127,-64,32,0], [127,-64,25,0]]` | `[0.100000, -0.050394, 0.019685, 0.0]` | **`0.000177`** (`98.9×` cleaner!) | **`0.007470`** |
-
-Running `quantize_model_int8` over a 3-layer `256`-dim Linear MLP compresses weight+buffer storage from `789,504` bytes (`FP32`) down to `202,752` bytes (`INT8`) — a **`3.894×`** reduction with `mean_weight_mae = 0.000122`!
-
-<details class="quiz-answer">
-<summary>Derivation — Why Pure Linear Layers Compress ~3.9× While Hybrid Acoustic Models Compress ~1.4×–2.8×</summary>
-<div class="quiz-answer-body">
-<p>Each replaced <code>nn.Linear(D_in, D_out)</code> swaps <code>4 &middot; (D_in + 1) &middot; D_out</code> FP32 weight+bias bytes for <code>(D_in + 8) &middot; D_out</code> bytes (<code>D_in</code> INT8 weights + FP32 <code>weight_scale</code> + FP32 bias). When all parameters are uniform <code>Linear</code> projections, byte ratio approaches <code>4(D_in + 1) / (D_in + 8) = 3.894&times;</code> at <code>D_in = 256</code>. Hybrid acoustic stacks keeping FP32 <code>Embedding</code>, <code>Conv1d</code>, and <code>LayerNorm</code> tensors retain a fixed FP32 floor (e.g., <code>1.387&times;</code> on tiny Chapter 20 models, scaling higher as attention/FFN <code>Linear</code> layers dominate parameter counts).</p>
+<div class="level-teaser" data-teaser-for="intermediate">
+  <span><strong>Ready to compare PTQ vs. QAT, Apple Silicon vs. GPU serving, dynamic batching, and run the Python quantization lab?</strong> Open the Intermediate path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="intermediate">Open Intermediate →</button>
 </div>
-</details>
 
----
+<!-- level:intermediate:start -->
 
-## 2. Dynamic Batching & Padding Waste
+## 1. Intermediate Path — Quantization, Serving Topology & Python
 
-Users do not upload uniform `5.0 s` clips—one WebSocket call is `1.2 s` while an upload is `14.8 s`. Padding a naive FIFO batch to `14.8 s` wastes **`> 70%`** of GPU compute on zero frames!
+### 1.1 Inference vs. Training, PTQ vs. QAT & Hardware Reality
 
-**Length-Bucketed Dynamic Batching (`DynamicBatchQueue`):**
-1. Accumulate requests up to `max_batch_size` (or a tight `5–15 ms` queue window).
-2. Sort queued requests by frame count $T_i$ before assembling padded `(B, T_max, D)` tensors + explicit sequence lengths mask `lengths`.
-3. Route sorted micro-batches cleanly so `1 s` queries never stall waiting on `15 s` padded arrays!
+- **Training vs. Inference:** Training stores activations, gradients, and optimizer states (`3–6×` model size!). Inference drops gradients (`torch.no_grad()`), becoming **memory-bandwidth-bound** during autoregressive decoding (`>70%` of time moving weights from DRAM).
+- **PTQ vs. QAT:** **Post-Training Quantization (PTQ)** quantizes a finished model using a small **calibration** set (fast, easy; **dynamic INT8** needs zero calibration!). **Quantization-Aware Training (QAT)** inserts fake rounding during fine-tuning when PTQ drops accuracy too much.
+- **CPU vs. GPU & Apple Silicon (`arm64`) Trap:** Legacy PyTorch eager quantization defaults to x86 **`fbgemm`**, which fails on macOS M-series chips! Use **`qnnpack`**, **[ONNX Runtime Dynamic INT8](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html)**, **[`torchao`](https://github.com/pytorch/ao)**, or our portable `Int8QuantizedLinear`.
+- **Storage Compression ≠ Wall-Clock Speedup:** Portable `Int8QuantizedLinear` is an **INT8 weight-storage demonstration** that dequantizes weights to FP32 before `F.linear()`. Real latency speedups require **fused INT8 GEMM kernels** (`ONNX Runtime`, `torchao`, or `qnnpack`) benchmarked on your target hardware!
 
-### 2.1 Worked Arithmetic: Dynamic-Batch Padding Waste (`[20, 30, 200]` Frames)
-Suppose requests arrive in order `['r1': 200, 'r2': 20, 'r3': 30]` (`250` real active frames total):
-- **Single Mixed Batch `[3, 200, 40]` (`pop_batch` drains all 3 into one tensor, ordered `['r2', 'r3', 'r1']`, `lengths = [20, 30, 200]`):** Total time slots = $3 \times 200 = 600$; wasted zero-padded compute = $(600 - 250) / 600 = 350 / 600 = \mathbf{58.33\%}$.
-- **Length-Bucketed Dispatch (`[20, 30]` + `[200]`):** Micro-batch 1 allocates `2 × 30 = 60` slots (`10` pad frames); micro-batch 2 allocates `1 × 200 = 200` slots (`0` pad). Zero-padding drops to $10 / 260 = \mathbf{3.85\%}$ (**`15.2×`** less wasted compute)!
-
-### 2.2 Component Contract Table (`src/speech_ai/phase4_prod/serving.py`)
-
-| Class / Function | Input Signature & Shapes | Output Signature & Shapes | Safety / Serving Guarantee |
-|---|---|---|---|
-| **`Int8QuantizedLinear.from_float`** | `nn.Linear(in_f, out_f)` | `q_weight [out_f, in_f]` (`int8`), `weight_scale [out_f]` (`fp32`) | **INT8 weight-storage demo** (dequantizes to FP32 `F.linear`); exposes `.weight` for MHA parity |
-| **`quantize_model_int8`** | `nn.Module` | `(q_model, stats_dict)` | Copies model safely; reports `fp32_bytes`, `int8_bytes`, `compression_ratio`, `mean_weight_mae` |
-| **`DynamicBatchQueue.pop_batch`** | Queued `(T_i, D)` items | `(ids, padded_batch [B, T_max, D], lengths [B])` | **Dynamic batching demo** sorting lengths in memory (prod adds timeouts/backpressure) |
-| **`SpeechServiceRouter` / `create_fastapi_app`** | REST metadata/`waveform` or WS bytes | Health/metrics Prometheus text or HTTP `400` / JSON partials | **Serving scaffold** (`mode="scaffold"` telemetry unless `transcribe_fn` attached) + bounded rolling history (`deque`) |
+### 1.2 Production Serving Topology (REST, WebSocket & Bounded Metrics)
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 198" role="img" aria-labelledby="fig-ch18-srv-title fig-ch18-srv-desc" xmlns="http://www.w3.org/2000/svg">
@@ -129,63 +100,164 @@ Suppose requests arrive in order `['r1': 200, 'r2': 20, 'r3': 30]` (`250` real a
   <text class="ef-mono" x="736" y="128" text-anchor="middle">audio_sec_total</text>
   <text class="ef-mono" x="736" y="146" text-anchor="middle">latency_p95_ms</text>
 </svg>
-<figcaption><strong>Figure 18.1 — Production Voice Inference Topology:</strong> Asynchronous FastAPI endpoints feed length-bucketed batches into cross-platform INT8 models while thread-safe counters export live Prometheus telemetry.</figcaption>
+<figcaption><strong>Figure 18.2 — Production Voice Inference Topology:</strong> Async FastAPI endpoints feed length-bucketed batches into INT8 models while thread-safe counters export bounded Prometheus telemetry. Default <code>transcribe_fn=None</code> runs in honest <code>"mode": "scaffold"</code> validation mode until an ASR model is attached!</figcaption>
 </figure>
 
----
+### 1.3 Component Contract Table (`src/speech_ai/phase4_prod/serving.py`)
 
-## 3. HTTP REST, WebSocket Streaming & Telemetry
+| Class / Function | Input Signature & Shapes | Output Signature & Shapes | Safety / Serving Guarantee |
+|---|---|---|---|
+| **`Int8QuantizedLinear.from_float`** | `nn.Linear(in_f, out_f)` | `q_weight [out_f, in_f]` (`int8`), `weight_scale [out_f]` (`fp32`) | **INT8 weight-storage demo** (dequantizes to FP32 `F.linear`); exposes `.weight` for MHA parity |
+| **`quantize_model_int8`** | `nn.Module` | `(q_model, stats_dict)` | Reports `fp32_bytes`, `int8_bytes`, `compression_ratio`, `mean_weight_mae` |
+| **`DynamicBatchQueue.pop_batch`** | Queued `(T_i, D)` tensors | `(ids, padded_batch [B, T_max, D], lengths [B])` | Length-sorts queued requests cleanly in memory |
+| **`SpeechServiceRouter` / `create_fastapi_app`** | REST JSON / WS PCM bytes | `/health`, `/metrics`, HTTP `400` or JSON transcript | `"mode": "scaffold"` unless `transcribe_fn` attached + bounded `deque` history |
 
-- **Serving Scaffold (`POST /v1/transcribe` & `WS /v1/stream-asr`):** By default (`transcribe_fn=None`), `SpeechServiceRouter` and `create_fastapi_app` act as an API **serving scaffold** (`"mode": "scaffold"`): validating payload size/sample rate (`HTTP 400` on empty/bad input), timing requests, and echoing chunk metadata over WebSockets. Attaching a real `transcribe_fn(waveform, sample_rate)` + passing `"waveform"` switches `/v1/transcribe` to `"mode": "asr"` with real transcripts!
-- **Bounded Prometheus Telemetry (`ProductionInferenceMetrics`):** Thread-safe locks guard request counters, audio-seconds throughput, and `p50/p95/p99` gauges exposed on `GET /metrics`, storing latencies in a **bounded rolling `collections.deque(maxlen=max_latency_history)`** (`10,000` default) so server memory stays strictly constant over millions of requests!
+### 1.4 Try It in Python (Expected Output Verified)
 
----
+```python
+import torch, torch.nn as nn
+from speech_ai.phase4_prod.serving import DynamicBatchQueue, quantize_model_int8
 
-## 4. Code Walkthrough & Lab Execution
+torch.manual_seed(0)
+mlp = nn.Sequential(nn.Linear(256, 256), nn.ReLU(), nn.Linear(256, 128), nn.ReLU(), nn.Linear(128, 32))
+_, qstats = quantize_model_int8(mlp)
+q = DynamicBatchQueue(max_batch_size=3)
+for rid, T in [("r1", 200), ("r2", 20), ("r3", 30)]:
+    q.enqueue(rid, torch.zeros(T, 40))
+ids, batch, lengths = q.pop_batch()
+print("INT8 MLP:", {k: round(v, 6) if "mae" in k else round(v, 3) for k, v in qstats.items()})
+print("Batch ids:", ids, "shape:", tuple(batch.shape), "lengths:", lengths)
+```
 
-Inspect [`src/speech_ai/phase4_prod/serving.py`](../../src/speech_ai/phase4_prod/serving.py) and run the quantization + batching + service metrics lab:
+```output
+INT8 MLP: {'fp32_bytes': 411264.0, 'int8_bytes': 105728.0, 'compression_ratio': 3.89, 'layers_quantized': 3.0, 'mean_weight_mae': 0.000138}
+Batch ids: ['r2', 'r3', 'r1'] shape: (3, 200, 40) lengths: tensor([ 20,  30, 200])
+```
+
+### 1.5 Full CLI Lab
 
 ```bash
 uv run python labs/part_04/chapter_18_serving.py --demo
 ```
 
+<!-- level:intermediate:end -->
+
+<div class="level-teaser" data-teaser-for="advanced">
+  <span><strong>Want the formal per-channel INT8 formula, outlier matrix trace, and exact byte-ratio derivation?</strong> Switch to the Advanced path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="advanced">Open Advanced →</button>
+</div>
+
+<!-- level:advanced:start -->
+
+## 2. Advanced Path — Symmetric Per-Channel INT8 Math & Padding Arithmetic
+
+For each output row $W_{o,:}$ of a `Linear` layer (`Int8QuantizedLinear`):
+
+$$
+\begin{aligned}
+s_o &= \frac{\max\bigl(\max_i |W_{o,i}|,\, \epsilon\bigr)}{127}, \qquad \hat{W}_{o,i} = s_o \, Q_{o,i}, \\
+Q_{o,i} &= \text{clip}\!\left(\text{round}\!\left(\frac{W_{o,i}}{s_o}\right), -127, 127\right) \in \{-127, \dots, 127\}
+\end{aligned}
+$$
+
+*(Clamping by $\epsilon = 10^{-8}$ prevents division-by-zero on dead all-zero rows.)*
+
+### 2.1 Worked Matrix Trace: Per-Tensor vs. Per-Channel (`2 × 4` Outlier Matrix)
+
+| Scheme | Scale(s) | Quantized `Q` (`int8`) | Dequantized Row 1 | Row 1 MAE | Matrix MAE |
+|---|---|---|---|---|---|
+| **Per-Tensor INT8** | Shared $s = 10.0/127 = 0.07874$ | `[[127,-64,32,0], [1,-1,0,0]]` | `[0.07874,-0.07874,0,0]` *(erases `0.02`!)* | `0.017500` | `0.016132` |
+| **Per-Channel INT8** | $s_0=0.07874,\; s_1=0.0007874$ | `[[127,-64,32,0], [127,-64,25,0]]` | `[0.10000,-0.05039,0.01969,0]` | **`0.000177`** (`98.9×` cleaner!) | **`0.007470`** |
+
+<details class="quiz-answer">
+<summary>Derivation — Why Pure Linear Layers Compress ~3.9× While Hybrid Acoustic Models Compress ~1.4×–2.8×</summary>
+<div class="quiz-answer-body">
+<p>Each replaced <code>nn.Linear(D_in, D_out)</code> swaps <code>4 &middot; (D_in + 1) &middot; D_out</code> FP32 weight+bias bytes for <code>(D_in + 8) &middot; D_out</code> bytes (<code>D_in</code> INT8 weights + FP32 <code>weight_scale</code> + FP32 bias). At <code>D_in = 256</code>, the theoretical byte ratio is <code>4(D_in + 1) / (D_in + 8) = 3.894&times;</code>. Hybrid acoustic stacks keeping FP32 <code>Embedding</code>, <code>Conv1d</code>, and <code>LayerNorm</code> tensors retain a fixed FP32 floor (e.g., <code>1.387&times;</code> on tiny Chapter 20 models).</p>
+</div>
+</details>
+
+- **Dynamic-Batch Padding Waste (`[20, 30, 200]` frames):** Single mixed `[3, 200, 40]` wastes `350 / 600 = 58.33%`; bucketed into `[20, 30]` + `[200]` wastes only `10 / 260 = 3.85%` (**`15.2×`** less wasted compute!).
+- **Bounded Memory Telemetry:** `ProductionInferenceMetrics` stores latencies inside a fixed-size `collections.deque(maxlen=10000)` protected by thread locks.
+
+<!-- level:advanced:end -->
+
 ---
 
-## 5. Guided Exercises
+## 3. Real-World Applications & Where This Connects Next
 
-1. **Per-Channel INT8 Compression Measurement:** Construct an acoustic decoder MLP with `Linear` hidden layers, run `quantize_model_int8`, and report `fp32_bytes`, `int8_bytes`, `compression_ratio`, and `mean_weight_mae`.
-2. **Batch Padding Efficiency Audit:** Compute the fraction of padded zero elements before vs. after length-sorting inside `DynamicBatchQueue` when requests span `10` to `250` frames.
-3. **Optional FastAPI Client Check:** If `[prod]` extras are installed (`uv sync --extra prod`), call `TestClient(create_fastapi_app())` against `/health`, `POST /v1/transcribe`, and `GET /metrics` and verify counters increment identically.
+<div class="use-case-grid">
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Edge &amp; Laptop Serving</div>
+    <strong>Apple Silicon Safe INT8</strong>
+    Run ONNX Runtime / `torchao` / `qnnpack` without x86 `fbgemm` crashes.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Live Assistants (Ch. 27–28)</div>
+    <strong>WebSockets + Backpressure</strong>
+    Stream chunks persistently while guarding queues with timeouts and `/metrics`.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Next Step (Ch. 19)</div>
+    <strong>Proving It Reproduces</strong>
+    Before wiring the Capstone (Ch. 20), Chapter 19 locks seeds, manifests, and ablations!
+  </div>
+</div>
+
+---
+
+## 4. Key Terms Glossary
+
+<dl class="glossary-grid">
+  <div class="glossary-card"><dt>Per-Channel INT8</dt><dd>One FP32 scale per output row so outlier neurons don't crush quiet rows to zero.</dd></div>
+  <div class="glossary-card"><dt>PTQ vs. QAT</dt><dd>Post-training quantization (fast, calibration) vs. quantization-aware training (robust accuracy).</dd></div>
+  <div class="glossary-card"><dt>Fused INT8 Kernels</dt><dd>Low-level GEMM routines (ORT / <code>torchao</code> / <code>qnnpack</code>) required for actual wall-clock speedups.</dd></div>
+  <div class="glossary-card"><dt>Dynamic Batching</dt><dd>Length-sorting queued requests inside a short window to slash zero-padding FLOPs.</dd></div>
+  <div class="glossary-card"><dt>Bounded Metrics</dt><dd>Fixed-capacity <code>deque</code> latency buffers preventing memory leaks over millions of requests.</dd></div>
+  <div class="glossary-card"><dt>Serving Scaffold</dt><dd>API shell validating audio &amp; timing before attaching a real <code>transcribe_fn</code> ASR model.</dd></div>
+</dl>
+
+---
+
+## 5. Guided Exercises (Beginner · Intermediate · Advanced)
+
+1. <span class="tier-badge tier-beginner">Beginner</span> **Outlier Experiment:** Drag the interactive outlier slider below from `1.0` to `20.0` and describe in 2 sentences what happens to Row 1 under Per-Tensor vs. Per-Channel INT8.
+2. <span class="tier-badge tier-intermediate">Intermediate</span> **Compression Audit:** Run `quantize_model_int8` on a 3-layer MLP and verify `compression_ratio` and `mean_weight_mae`.
+3. <span class="tier-badge tier-intermediate">Intermediate</span> **Padding Savings:** Measure zero-padding ratio before and after length-bucketing `[10, 25, 250]`.
+4. <span class="tier-badge tier-advanced">Advanced</span> **Optional FastAPI Test:** With `uv sync --extra prod`, verify `TestClient(create_fastapi_app())` increments Prometheus `/metrics` counters across `/v1/transcribe`.
 
 ---
 
 ## 6. Self-Check Quiz (10 Questions With Worked Answers)
 
-1. **Q:** Why does INT8 weight quantization speed up autoregressive Whisper/VALL-E decoding disproportionately compared to compute FLOPs?  
-   **A:** Generating one token at a time is memory-bandwidth-bound rather than compute-bound; moving 1 byte per weight instead of 4 bytes cuts DRAM memory reads nearly `4x`.
-2. **Q:** Why does per-channel weight scaling outperform a single per-tensor scale across Transformer `Linear` projections?  
-   **A:** Output neurons vary widely in weight variance; sharing one max scale across every row rounds small-magnitude neurons down to zero, whereas per-row scales preserve quantization precision per neuron.
-3. **Q:** What fails on Apple Silicon (`M1/M2/M3/M4` macOS `arm64`) if you blindly invoke legacy PyTorch eager quantization (`fbgemm`)?  
-   **A:** `fbgemm` targets x86 AVX2/AVX512 instructions and throws runtime errors on ARM; production macOS stacks select `qnnpack`, ONNX Runtime dynamic INT8, `torchao`, or portable `Int8QuantizedLinear`.
-4. **Q:** Why did adding `@property def weight` fix `nn.TransformerEncoder` fast-path execution on `Int8QuantizedLinear`?  
-   **A:** PyTorch's `MultiheadAttention` fast-path reads `self.out_proj.weight` directly during forward checks rather than strictly calling `self.out_proj.forward()`; exposing `.weight` preserves drop-in compatibility.
-5. **Q:** How does length-sorting inside `DynamicBatchQueue` save compute without changing exact math outputs?  
-   **A:** Grouping clips of similar frame lengths lowers `T_max` within each sub-batch, slashing wasted zero-padded attention and convolution computations while attention/length masks preserve identical outputs.
-6. **Q:** Why use **WebSockets (`/v1/stream-asr`)** instead of polling `POST /v1/transcribe` every `100 ms`?  
-   **A:** Repeated HTTP requests incur repeated TCP/TLS handshakes, header overhead, and stateless encoder re-computation, whereas WebSockets stream continuous frames into stateful Conformer/RNN-T caches (`Ch. 9`).
-7. **Q:** Why must server inference counters use thread-safe locks or atomic increments?  
-   **A:** Asynchronous worker threads and request handlers update `requests_total`, `errors_total`, and latency lists concurrently; unguarded updates cause race-condition lost writes or torn reads.
-8. **Q:** What distinguishes **latency** from **throughput**, and why can optimizing batch size hurt latency?  
-   **A:** Bigger `max_batch_size` increases aggregate audio-seconds processed per GPU-second (throughput), but forcing early callers to wait while filling a batch increases individual request latency and `TTFB`.
-9. **Q:** *(Calculation — Per-Tensor vs Per-Channel Quantization)* Given weight matrix row 0 `[10.0, -5.0, 2.5, 0.0]` and row 1 `[0.10, -0.05, 0.02, 0.00]`, compute the exact `int8` integers `Q[1]` emitted by Per-Tensor scaling ($s = 10.0 / 127 = 0.07874$) versus Per-Channel scaling ($s_1 = 0.10 / 127 = 0.0007874$). Why does `0.02` vanish under Per-Tensor?  
-   **A:** Under Per-Tensor, `[0.10, -0.05, 0.02, 0.0] / 0.07874 = [1.27, -0.635, 0.254, 0.0]`, rounding to **`[1, -1, 0, 0]`** (`0.02` becomes `0`!). Under Per-Channel, dividing by `0.0007874` yields **`[127, -64, 25, 0]`**, cutting row-1 MAE from `0.0175` down to `0.000177`.
-10. **Q:** *(Calculation — Padding Waste)* Three queued utterances have frame lengths `[20, 30, 200]`. Compare exact percentage zero-padding waste in one `3 × 200` batch versus splitting into length-bucketed batches `[20, 30]` and `[200]`.  
-    **A:** In one mixed batch (`600` slots, `250` active frames), waste is `350 / 600 = 58.33%`. Bucketed into `(2 × 30) + (1 × 200) = 260` slots, only `10` slots are padded: `10 / 260 = 3.85%`.
+1. **Q:** Why does INT8 weight quantization accelerate autoregressive decoding disproportionately?  
+   **A:** Single-token decoding is memory-bandwidth-bound; moving 1 byte per weight instead of 4 cuts DRAM reads nearly `4×`.
+2. **Q:** Why does per-channel scaling beat a single per-tensor scale?  
+   **A:** Sharing one max scale crushes low-variance output rows down to `-1/0/+1`; per-row scales preserve full 8-bit resolution per neuron.
+3. **Q:** What fails on Apple Silicon (`arm64`) if you blindly invoke x86 `fbgemm` eager quantization?  
+   **A:** `fbgemm` targets x86 AVX instructions and errors on ARM; use `qnnpack`, ONNX Runtime INT8, `torchao`, or portable `Int8QuantizedLinear`.
+4. **Q:** Why did adding `@property def weight` fix `nn.TransformerEncoder` on `Int8QuantizedLinear`?  
+   **A:** `MultiheadAttention`'s fast-path reads `.out_proj.weight` directly during forward checks.
+5. **Q:** How does length-sorting inside `DynamicBatchQueue` save compute without changing outputs?  
+   **A:** Lowering `T_max` per bucket removes wasted zero-padded attention/conv work while masks preserve exact math.
+6. **Q:** Why use WebSockets instead of polling HTTP `POST /v1/transcribe` every `100 ms`?  
+   **A:** Avoids repeated TCP/TLS handshakes and stateless recomputation while feeding streaming caches (`Ch. 9`).
+7. **Q:** Why must inference counters use thread-safe locks or atomics?  
+   **A:** Concurrent workers race on unguarded counters, causing lost increments or torn reads.
+8. **Q:** How can enlarging `max_batch_size` boost throughput while hurting latency?  
+   **A:** Higher throughput processes more audio/sec globally, but forces early requests to wait longer for a full batch (`TTFB` rises!).
+9. **Q:** *(Calculation — Per-Tensor vs Per-Channel)* Given row 0 `[10, -5, 2.5, 0]` and row 1 `[0.10, -0.05, 0.02, 0]`, compute `Q[1]` under Per-Tensor (`s = 0.07874`) vs Per-Channel (`s_1 = 0.0007874`).  
+   **A:** Per-Tensor gives `[1, -1, 0, 0]` (`0.02` vanishes!); Per-Channel gives `[127, -64, 25, 0]` (MAE drops from `0.0175` to `0.000177`).
+10. **Q:** *(Calculation — Padding Waste)* Lengths `[20, 30, 200]` in one mixed `3 × 200` batch vs. `[20, 30]` + `[200]`. Compute both waste percentages.  
+    **A:** Mixed: `350 / 600 = 58.33%`; bucketed: `10 / 260 = 3.85%`.
 
 ---
 
-## 7. Verified Primary Sources
+> **Chapter Summary & Key Takeaways:**
+> - **Compression ≠ Speedup:** Per-channel INT8 slashes Linear weight storage (`3.89×` measured!), while real speedups need fused kernels (`ORT`/`torchao`/`qnnpack`).
+> - **Batch & observe cleanly:** Length-bucketing slashes padding waste (`58.3% → 3.8%`), WebSockets preserve streaming state, and bounded `deque` counters keep `/metrics` leak-free.
+> - **Next step:** In **Chapter 19**, we lock down **reproducibility, seeds, SHA-256 manifests, and controlled ablations**!
 
-- [ONNX Runtime Quantization Guide](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html) — Dynamic & static INT8 quantization across x86 & Apple Silicon (`onnxruntime-quant-docs`)
-- [torchao: PyTorch Architecture Optimization](https://github.com/pytorch/ao) — Native PyTorch quantization replacing deprecated `torch.ao.quantization` (`torchao-repo`)
-- [FastAPI Official Documentation](https://fastapi.tiangolo.com/) — Async REST uploads, Pydantic validation, and WebSocket streaming (`fastapi-docs`)
+## 7. Further Reading & Verified Research Sources
+
+**Official Deployment & Framework Docs:**
+- [ONNX Runtime Quantization Guide](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html) (`onnxruntime-quant-docs`) · [torchao (PyTorch)](https://github.com/pytorch/ao) (`torchao-repo`) · [FastAPI Documentation](https://fastapi.tiangolo.com/) (`fastapi-docs`)

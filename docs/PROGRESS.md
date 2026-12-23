@@ -54,11 +54,11 @@ This page separates **two different things** so they are never confused:
 
 | Ch. | Editorial Status | Topics | Chapter | Code & Lab | Tests |
 |---:|---|---|---|---|---|
-| **16** | Legacy Edition | Speaker diarization, spectral clustering, DER & alignment | [Chapter 16](chapters/chapter_16_diarization_alignment.md) | `phase4_prod/diarization.py` · `labs/part_04/chapter_16_diarization.py` | `test_phase4_prod.py` |
-| **17** | Legacy Edition | ASR/TTS benchmarking, MCD, bootstrap CI, UTMOS, RTF | [Chapter 17](chapters/chapter_17_benchmarking_eval.md) | `phase4_prod/benchmark.py` · `labs/part_04/chapter_17_benchmark.py` | `test_phase4_prod.py` |
-| **18** | Legacy Edition | INT8 weight storage, batching, FastAPI & telemetry | [Chapter 18](chapters/chapter_18_quantization_serving.md) | `phase4_prod/serving.py` · `labs/part_04/chapter_18_serving.py` | `test_phase4_prod.py` |
-| **19** | Legacy Edition | Seeds, SHA-256 config manifests & ablation reports | [Chapter 19](chapters/chapter_19_reproducibility_experiments.md) | `phase4_prod/repro.py` · `labs/part_04/chapter_19_repro.py` | `test_phase4_prod.py` |
-| **20** | Legacy Edition | End-to-end Voice AI capstone architecture | [Chapter 20](chapters/chapter_20_capstone_architecture.md) | `phase4_prod/capstone.py` · `labs/part_04/chapter_20_capstone.py` | `test_phase4_prod.py` |
+| **16** | **3-Level Edition** | Real 2-speaker meeting WAV, DER timeline SVG (`31.9%` baseline), spectral clustering & alignment | [Chapter 16](chapters/chapter_16_diarization_alignment.md) | `phase4_prod/diarization.py` · `labs/part_04/chapter_16_diarization.py` | `test_phase4_prod.py` |
+| **17** | **3-Level Edition** | Corpus WER/CER, tail-latency SVG (`p99 = 31.9× p50`), DTW-MCD & paired bootstrap CI | [Chapter 17](chapters/chapter_17_benchmarking_eval.md) | `phase4_prod/benchmark.py` · `labs/part_04/chapter_17_benchmark.py` | `test_phase4_prod.py` |
+| **18** | **3-Level Edition** | INT8 vs FP32 & padding SVG (`3.89×` MLP / `58→3.8%` pad), FastAPI scaffold & bounded `/metrics` | [Chapter 18](chapters/chapter_18_quantization_serving.md) | `phase4_prod/serving.py` · `labs/part_04/chapter_18_serving.py` | `test_phase4_prod.py` |
+| **19** | **3-Level Edition** | Speaker-disjoint splits, verified SHA-256 config hashes, ablations & report template | [Chapter 19](chapters/chapter_19_reproducibility_experiments.md) | `phase4_prod/repro.py` · `labs/part_04/chapter_19_repro.py` | `test_phase4_prod.py` |
+| **20** | **3-Level Edition** | End-to-end Voice AI capstone, M4 vs RTX 4060 TTFB budget SVG & launch checklist | [Chapter 20](chapters/chapter_20_capstone_architecture.md) | `phase4_prod/capstone.py` · `labs/part_04/chapter_20_capstone.py` | `test_phase4_prod.py` |
 
 ## Part V — Multilingual & Indian-Language Systems (`en` / `hi` / `te`)
 

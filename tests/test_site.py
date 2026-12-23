@@ -333,6 +333,33 @@ def test_build_site_and_verify_zero_broken_internal_links(tmp_path: Path) -> Non
     assert "factorization assumption" in ch21_soup.get_text().lower()
     assert "dur_logits[..., 1:]" in ch21_soup.get_text()
 
+    # Verify Phase 4 3-level chapters (Ch 16, 17, 18, 19, 20) + real audio/SVG assets
+    for n in [16, 17, 18, 19, 20]:
+        cn = BeautifulSoup((out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8"), "html.parser")
+        assert len(cn.select(".level-journey-banner")) == 1, f"Chapter {n} missing 3-level journey banner"
+        assert len(cn.select('section[data-min-level="intermediate"]')) == 1, f"Chapter {n} missing intermediate section"
+        assert len(cn.select('section[data-min-level="advanced"]')) == 1, f"Chapter {n} missing advanced section"
+        assert len(cn.select(".story-card")) >= 1, f"Chapter {n} missing story card"
+        assert len(cn.select(".why-card")) >= 1, f"Chapter {n} missing why card"
+        assert len(cn.select(".analogy-card")) >= 1, f"Chapter {n} missing analogy card"
+        assert len(cn.select(".summary-card")) >= 1, f"Chapter {n} missing summary card"
+        assert len(cn.select(".glossary-card")) >= 6, f"Chapter {n} missing glossary cards"
+        assert len(cn.select(".code-fold")) >= 1, f"Chapter {n} missing collapsible inline Python"
+        assert len(cn.select(".code-output-wrap")) >= 1, f"Chapter {n} missing Expected Output"
+        assert len(cn.select(".term-tip[data-def]")) >= 4, f"Chapter {n} missing glossary tooltips"
+        for gdd in cn.select(".glossary-card dd"):
+            assert "`" not in gdd.get_text(), f"Raw backtick in Ch. {n} glossary: {gdd.get_text()}"
+    for rel_asset in [
+        "assets/audio/ch16_two_speaker_meeting.wav",
+        "assets/images/ch16_meeting_timeline.svg",
+        "assets/images/ch17_tail_latency_dist.svg",
+        "assets/images/ch18_int8_vs_fp32_bar.svg",
+        "assets/images/ch20_capstone_latency_bars.svg",
+    ]:
+        assert (out_dir / rel_asset).is_file(), f"Missing Phase 4 asset: {rel_asset}"
+    ch19_txt = (out_dir / "chapters" / "chapter-19.html").read_text(encoding="utf-8")
+    assert "dfaf3a564bbc" in ch19_txt and "d0d3fc700fce" in ch19_txt
+
     # Verify Phase 3 3-level chapters (Ch 1, 2, 3) + real audio/SVG assets
     for n in [1, 2, 3]:
         cn = BeautifulSoup((out_dir / "chapters" / f"chapter-{n:02d}.html").read_text(encoding="utf-8"), "html.parser")

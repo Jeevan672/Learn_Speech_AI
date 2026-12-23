@@ -1,81 +1,39 @@
-# Chapter 19 — Research Reproduction, Controlled Ablations & Experiment Engineering
+# Chapter 19 — Reproducibility, Controlled Ablations & Experiment Hygiene
 
-> **Chapter Goal:** Build habits that separate trustworthy speech scientists from hyperparameter gamblers—locking **deterministic seeds**, hashing immutable **`ExperimentConfig` manifests (SHA-256)**, verifying single-feature **controlled ablations** with paired bootstrap tests (`Ch. 17`), and writing crisp **Experimental Reports** ([`chapter_19_report_template.md`](../chapter_19_report_template.md)) (`labs/part_04/chapter_19_repro.py`).  
-> **Code Module:** [`src/speech_ai/phase4_prod/repro.py`](../../src/speech_ai/phase4_prod/repro.py)  
-> **Report Template:** [`docs/chapter_19_report_template.md`](../chapter_19_report_template.md)  
-> **Interactive Notebook:** [`notebooks/04_production_speech_ai.ipynb`](../../notebooks/04_production_speech_ai.ipynb)
+> **Chapter Goal:** Build the habits that separate trustworthy Speech AI engineers from lucky tinkerers—locking **seeds & deterministic modes**, pinning **datasets / dependencies / code commits**, stamping immutable **SHA-256 `ExperimentConfig` manifests**, isolating **single-variable ablations**, and reusing our structured **[Experiment Report Template](../chapter_19_report_template.md)** ([`labs/part_04/chapter_19_repro.py`](../../labs/part_04/chapter_19_repro.py)).  
+> **Code Module:** [`src/speech_ai/phase4_prod/repro.py`](../../src/speech_ai/phase4_prod/repro.py) · **Report Template:** [`docs/chapter_19_report_template.md`](../chapter_19_report_template.md) · **Notebook:** [`notebooks/04_production_speech_ai.ipynb`](../../notebooks/04_production_speech_ai.ipynb)
 
 ---
 
 ## Learning Objectives
 
-By the end of Chapter 19, you will run reproducible ASR, TTS, and Indic fine-tuning experiments:
+By the end of Chapter 19, you will be able to:
 
-1. Lock repeatable random seeds via **`set_global_seed`** and **`verify_reproducibility`**, distinguishing **controlled repeatability** (`warn_only=True` emits warnings on non-deterministic GPU/MPS ops like `atomicAdd`) from guaranteed cross-hardware determinism.
-2. Hash seeds, dataset/checkpoint revisions, split IDs, preprocessing settings, tokenizer versions, code commits, and lockfile hashes into immutable **`ExperimentConfig` configuration fingerprints** (`config_hash`).
-3. Design **single-variable controlled ablations** comparing baseline vs. candidate (`AblationRun`, `compare_ablation_runs`, `format_ablation_markdown_table`) using statistical intervals ([Bisani & Ney, 2004](https://doi.org/10.1109/ICASSP.2004.1326009)).
-4. Spot and avoid the **5 classic speech research traps** (speaker leakage across train/test splits, mismatched normalizers, cherry-picked clips, multi-change ablations, and unverified checkpoint manifests).
+1. **Beginner:** Explain in plain English why the same speech script gives **different numbers on Monday vs. Friday**, why **speaker-disjoint splits** matter, and why **changing one knob at a time** proves what actually worked.
+2. **Intermediate:** Pin **seeds, dataset revisions (`refs/convert/parquet`), dependency lockfiles (`uv.lock`), checkpoints, and SHA-256 config hashes**, generate **controlled ablation tables**, and reuse the Chapter 19 report template.
+3. **Advanced:** Distinguish **controlled repeatability (`warn_only=True`)** from cross-GPU bitwise determinism, verify **paired bootstrap CIs (Ch. 17)**, and audit the **5 classic speech research traps**.
+
+---
+
+> **A Real-World Moment:**
+> On Monday, your Telugu-English Whisper fine-tune drops CER from `18.2%` down to `14.1%`! You celebrate and send the script to a teammate. On Wednesday, **they re-run the exact same command and get `17.9%`!** Nobody knows which data split, seed, Unicode policy, or package version produced Monday's miracle.
+>
+> **How do Speech AI teams make every training run, checkpoint, and evaluation result honestly reproducible?**
+
+> **Why This Problem Matters:**
+> Without experiment hygiene, teams waste weeks chasing phantom gains caused by **speaker leakage**, silent **normalizer changes**, unpinned **dependency updates**, or **simultaneous hyperparameter edits**. Good engineering turns every experiment into an auditable scientific record before you assemble your Capstone (**Ch. 20**).
 
 > **In Plain English (No Math Needed):**
-> Have you ever gotten a great result on Monday and been unable to recreate it on Friday? This chapter teaches **kitchen-recipe discipline** for speech experiments:
-> - **Lock the split:** Never let the same speaker appear in both training *and* test sets — otherwise the model memorizes voices instead of learning speech.
-> - **Stamp every run:** Hash your config settings (and record dataset/code/dependency versions) so you always know exactly what produced a score.
-> - **Change one knob at a time:** Run controlled ablations so you can prove what actually helped instead of guessing.
+> Think of Chapter 19 as **kitchen-recipe discipline** for Speech AI:
+> - **<abbr class="term-tip" tabindex="0" data-term="Speaker-Disjoint Split" data-def="Putting every recording from the same speaker exclusively into train, dev, OR test — never splitting one person's voice across train and test.">Lock the Split (No Leakage)</abbr>:** Never let the same speaker's voice appear in both **practice (train)** and **exam (test)** — otherwise the model memorizes voices instead of learning language!
+> - **<abbr class="term-tip" tabindex="0" data-term="Random Seed" data-def="A starting integer handed to random-number generators so data shuffling, masks, and weight initializations repeat identically.">Pin the Seeds & Versions</abbr>:** Save the exact **random seed**, **dataset revision**, **model checkpoint**, **code commit**, and **package lockfile (`uv.lock`)**.
+> - **<abbr class="term-tip" tabindex="0" data-term="SHA-256 Config Hash" data-def="A compact unique fingerprint computed from sorted JSON settings; changing even one hyperparameter produces a completely different hash.">Stamp Every Run (Config Hash)</abbr>:** Fingerprint all settings into a 12-character **SHA-256 hash** so you never overwrite or confuse two runs (`model_best_v2_final.pt` is banned!).
+> - **<abbr class="term-tip" tabindex="0" data-term="Controlled Ablation" data-def="Comparing a baseline against a candidate that changes ONLY ONE setting (e.g., adding LoRA r=8) so cause and effect stay unambiguous.">One Knob at a Time</abbr>:** Change *only one* thing per experiment so you know with certainty what helped!
 
----
+> **Everyday Analogy *(and Its Limit)*:**
+> Think of **reproducibility** like **baking bread for a competition**: weigh every ingredient (config JSON), use the same flour batch (pinned dataset revision), keep oven temp constant (locked seed), and change *only* yeast amount between loaves (single-knob ablation). *(Limit: even with identical recipes, different ovens — CPU vs. Apple M4 vs. NVIDIA GPU — differ slightly in floating-point rounding!)*
 
-## 1. Why Speech Experiments Fail to Reproduce
-
-Imagine improving a Telugu-English ASR model from `18.2%` CER down to `14.1%` CER—only for your teammate to re-run your script and measure `17.9%`! Almost every reproduction failure stems from one of four silent culprits:
-1. **Unpinned Random Seeds:** Data shuffling, SpecAugment mask draws (`Ch. 3`), and LoRA adapter initialization (`Ch. 7`) drift when `random`, `numpy`, and `torch` seeds stay unset (`set_global_seed`).
-2. **Untracked Preprocessing Drift:** Changing `NFC` normalization, punctuation stripping, or audio resampling filter cutoffs quietly alters test-set difficulty without touching model weights!
-3. **Speaker Leakage Between Splits:** Shuffling utterances *randomly* instead of grouping by `speaker_id` leaks the exact test talkers' vocal tracts and room mics into `train`—making validation WER look artificially `2x` better than real production!
-4. **Simultaneous Changes ("Kitchen-Sink Ablations"):** Swapping LoRA rank, SpecAugment width, and beam size in one run makes it impossible to tell which knob actually helped—or which knob silently degraded Hindi!
-
----
-
-## 2. Config Manifests & Controlled Ablation Engineering
-
-[`repro.py`](../../src/speech_ai/phase4_prod/repro.py) enforces scientific hygiene in lightweight code:
-- **`ExperimentConfig` Configuration Fingerprint (SHA-256):** Serialize `seed`, `dataset_name`, `dataset_revision`, `split_id`, `checkpoint_revision`, `preprocessing_config`, `tokenizer_version`, `code_commit`, `lockfile_sha256`, `languages`, `learning_rate`, `batch_size`, `lora_rank`, and notes into sorted JSON and compute a 12-char `config_hash()`. Pair this configuration fingerprint with explicit git commit & `uv.lock` pinning for full experiment reproducibility.
-- **Baselines Before Complexity:** Measure a frozen zero-shot baseline (`Qwen3` vs. `Whisper` vs. `MMS` checkpoint manifest audit from `Ch. 8`) *before* training a single epoch of LoRA.
-- **Structured Ablation Tables (`format_ablation_markdown_table`):** Every claim in your Chapter 19 report pairs exact config hashes, parameter counts, `WER`, `CER`, `MCD`, and `RTF` side-by-side—plus paired bootstrap `p`-values (`Ch. 17`).
-
-### 2.1 Worked Numerical Traces: Leakage Math, SHA-256 Drift & Ablation Table
-
-1. **Speaker-Disjoint vs. Utterance-Random Leakage Check (`4` speakers `S0..S3` × `5` clips = `20` utterances):**
-   - **Utterance-Random `80/20` Split:** Draws `16` train / `4` test utterances uniformly across clips (typically leaving `~1` clip from each of `S0..S3` in test while the other `4` clips from *every* test speaker stay in train—**`100%` test-speaker identity leakage** into train!).
-   - **Speaker-Disjoint `75/25` Split:** Assigns `S0, S1, S2` (`15` clips) to `train` and held-out `S3` (`5` clips) to `test` (**`0%` speaker identity overlap**), measuring genuine unseen-voice generalization.
-
-2. **Canonical JSON SHA-256 Digest Sensitivity (`ExperimentConfig.config_hash()`):**
-   - `ExperimentConfig(experiment_name="te_en_whisper_lora", lora_rank=0)` $\implies$ **`734d94a4345d`**.
-   - Changing ONLY `lora_rank=8` (and leaving JSON key order permuted before `from_json`) re-sorts keys via `json.dumps(..., sort_keys=True)` and deterministically hashes to **`ec2a8d35b839`**.
-   - Changing `lora_rank=16` immediately produces **`27540cf7c41a`**, catching hyperparameter drift automatically.
-
-3. **Paired Single-Knob Ablation Decision Output (`compare_ablation_runs` + `format_ablation_markdown_table`):**
-
-| Run | Hash | WER | CER | MCD (dB) | RTF | Trainable Params | Notes |
-|---|---|---:|---:|---:|---:|---:|---|
-| `baseline_whisper_small` | `734d94a4345d` | `0.2400` | `0.0950` | — | `0.1400` | `0` | Zero-shot baseline |
-| `plus_lora_r8` | `ec2a8d35b839` | `0.1720` | `0.0610` | — | `0.1420` | `1,572,864` | `+LoRA r=8` *(only change)* |
-
-   Calling `compare_ablation_runs(baseline, candidate)` computes `wer_delta = -0.068`, relative change **`wer_rel_pct = -28.33%`**, `cer_delta = -0.034`, `rtf_delta = +0.002`, and `param_delta = +1,572,864`.
-
-<details class="quiz-answer">
-<summary>Engineering Note — Why Canonical Key Sorting Matters Before Hashing Config Manifests</summary>
-<div class="quiz-answer-body">
-<p>Two semantically identical Python dictionaries constructed in different insertion orders (e.g., loading YAML vs. overriding CLI flags) serialize to different raw strings if keys are not sorted. Calling <code>json.dumps(asdict(self), sort_keys=True, indent=2)</code> guarantees bit-identical UTF-8 bytes before SHA-256 hashing so repeated reproductions match <code>config_hash()</code> cleanly across machines.</p>
-</div>
-</details>
-
-### 2.2 Component Contract Table (`src/speech_ai/phase4_prod/repro.py`)
-
-| Component | Inputs | Outputs | Invariant / Audit Guard |
-|---|---|---|---|
-| **`set_global_seed`** | `seed=42`, `deterministic=bool` | `int` seed | Synchronizes Python `random`, `np.random`, `torch.manual_seed`, CUDA, and deterministic algorithms |
-| **`ExperimentConfig`** | Typed fields + `languages: tuple[str, ...]` | Sorted JSON / `from_json` / `config_hash` | Exact 12-char SHA-256 digest invalidating stale checkpoint runs on any change |
-| **`compare_ablation_runs`** | `baseline: AblationRun`, `candidate: AblationRun` | `wer_delta`, `wer_rel_pct`, `cer_delta`, `rtf_delta`, `param_delta` | Computes exact `(cand - base) / base * 100` relative reduction |
-| **`verify_reproducibility`** | `fn: () -> np.ndarray`, `seed=42`, `atol=1e-6` | `bool` parity check | Re-seeds twice and compares array shapes and `np.allclose` parity |
+### Visual Loop: Reproducible Speech Engineering Workflow
 
 <figure class="editorial-fig">
 <svg viewBox="0 0 820 198" role="img" aria-labelledby="fig-ch19-rep-title fig-ch19-rep-desc" xmlns="http://www.w3.org/2000/svg">
@@ -117,66 +75,178 @@ Imagine improving a Telugu-English ASR model from `18.2%` CER down to `14.1%` CE
   <text class="ef-mono" x="724" y="124" text-anchor="middle">format_ablation_table</text>
   <text class="ef-mono" x="724" y="144" text-anchor="middle">Ch.19 report template</text>
 </svg>
-<figcaption><strong>Figure 19.1 — Reproducible Speech Engineering Loop:</strong> Splitting by speaker prevents acoustic leakage, SHA-256 config hashes prevent undocumented drift, and single-variable ablations isolate genuine gains.</figcaption>
+<figcaption><strong>Figure 19.1 — Reproducible Speech Engineering Loop:</strong> Speaker-disjoint splits prevent acoustic leakage, SHA-256 config hashes prevent undocumented drift, and single-knob ablations isolate real improvements.</figcaption>
 </figure>
 
----
+<div class="level-teaser" data-teaser-for="intermediate">
+  <span><strong>Ready to stamp manifests, run controlled ablations, see real SHA-256 digests, and grab the reusable report template?</strong> Open the Intermediate path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="intermediate">Open Intermediate →</button>
+</div>
 
-## 3. Experimental Report Workflow
+<!-- level:intermediate:start -->
 
-Use [`docs/chapter_19_report_template.md`](../chapter_19_report_template.md) whenever documenting a fine-tuning or synthesis study (e.g., LoRA adapting Whisper/MMS on Telugu **FLEURS** `te_in` or **IndicVoices-R**). Always report:
-1. Exact checkpoint ID + language manifest audit (`Ch. 8`).
-2. Dataset version (`google/fleurs` with `revision="refs/convert/parquet"`, [IndicVoices-R](https://github.com/AI4Bharat/IndicVoices-R), or [Mozilla Data Collective](https://mozilladatacollective.com/)) and train/dev/test speaker counts.
-3. Paired bootstrap deltas across both overall metrics and per-language slices (`en`, `hi`, `te`).
-4. Honest error analysis showing 3–5 concrete misrecognized/mispronounced failure utterances (including code-switching or schwa-deletion mistakes) before proposing next iterations.
+## 1. Intermediate Path — Manifests, Ablations, Artifacts & Python
 
----
+Every trustworthy Speech AI run logs these **7 required fields** (already built into `ExperimentConfig` inside [`repro.py`](../../src/speech_ai/phase4_prod/repro.py)):
+1. **Dataset & Revision:** e.g., `google/fleurs` with `revision="refs/convert/parquet"` (`datasets>=4.0` compatibility!), [IndicVoices-R](https://github.com/AI4Bharat/IndicVoices-R), or [Mozilla Data Collective](https://mozilladatacollective.com/) — plus license (`CC-BY-4.0`) and speaker counts.
+2. **Train / Dev / Test Hygiene:** Split strictly by `speaker_id` (zero overlap!).
+3. **Checkpoint & Tokenizer Audit:** Base checkpoint ID + `verify_checkpoint_languages` manifest check (`Ch. 8`).
+4. **Preprocessing Policy:** Sample rate, `n_mels`, `NFC` Unicode normalization, punctuation policy.
+5. **Dependencies & Hardware:** Git `code_commit`, `uv.lock` SHA-256 (`lockfile_sha256`), OS/CPU/GPU metadata.
+6. **Seeds & Determinism:** `set_global_seed(42)` covering Python `random`, `numpy`, and `torch`.
+7. **Artifacts & Error Analysis:** Checkpoint checksum, `format_ablation_markdown_table`, paired bootstrap CI (`Ch. 17`), and **3–5 concrete failure utterances** inside [`docs/chapter_19_report_template.md`](../chapter_19_report_template.md).
 
-## 4. Code Walkthrough & Lab Execution
+### 1.1 Component Contract Table (`src/speech_ai/phase4_prod/repro.py`)
 
-Inspect [`src/speech_ai/phase4_prod/repro.py`](../../src/speech_ai/phase4_prod/repro.py) and [`docs/chapter_19_report_template.md`](../chapter_19_report_template.md), then run Chapter 19's reproducible ablation demo:
+| Component | Inputs | Outputs | Invariant / Audit Guard |
+|---|---|---|---|
+| **`set_global_seed`** | `seed=42`, `deterministic=bool` | `int` seed | Syncs `random`, `np.random`, `torch.manual_seed`, CUDA, deterministic flags |
+| **`ExperimentConfig`** | Typed fields + `languages` tuple | Sorted JSON / `from_json` / `config_hash` | Exact 12-char SHA-256 digest catching any hyperparameter drift |
+| **`compare_ablation_runs`** | `baseline: AblationRun`, `candidate: AblationRun` | `wer_delta`, `wer_rel_pct`, `cer_delta`, `rtf_delta`, `param_delta` | Exact `(cand - base) / base * 100` delta calculation |
+| **`verify_reproducibility`** | `fn: () -> np.ndarray`, `seed=42`, `atol=1e-6` | `bool` | Re-seeds twice and verifies shape & `np.allclose` parity |
+
+### 1.2 Try It in Python (Expected Output Verified)
+
+Verify exact SHA-256 sensitivity across `lora_rank = 0 / 8 / 16` and compute an exact single-knob delta:
+
+```python
+import numpy as np
+from speech_ai.phase4_prod.repro import (
+    AblationRun, ExperimentConfig, compare_ablation_runs, verify_reproducibility,
+)
+
+cfg0 = ExperimentConfig(experiment_name="te_en_whisper_lora", lora_rank=0)
+cfg8 = ExperimentConfig(experiment_name="te_en_whisper_lora", lora_rank=8)
+cfg16 = ExperimentConfig(experiment_name="te_en_whisper_lora", lora_rank=16)
+repro_ok = verify_reproducibility(lambda: np.random.randn(4), seed=42)
+base = AblationRun("baseline", cfg0.config_hash(), 0.24, 0.095, None, 0.14, 0, "zero-shot")
+cand = AblationRun("lora_r8", cfg8.config_hash(), 0.172, 0.061, None, 0.142, 1572864, "+LoRA r=8")
+delta = compare_ablation_runs(base, cand)
+print(f"hashes: r0={cfg0.config_hash()} r8={cfg8.config_hash()} r16={cfg16.config_hash()} repro={repro_ok}")
+print("delta:", {k: round(v, 4) for k, v in delta.items()})
+```
+
+```output
+hashes: r0=dfaf3a564bbc r8=d0d3fc700fce r16=a633f33a6180 repro=True
+delta: {'wer_delta': -0.068, 'wer_rel_pct': -28.33, 'cer_delta': -0.034, 'rtf_delta': 0.002, 'param_delta': 1572864.0}
+```
+
+### 1.3 Reusable Experiment Table Preview & Full CLI Lab
+
+| Run | Hash | WER | CER | MCD (dB) | RTF | Trainable Params | Notes |
+|---|---|---:|---:|---:|---:|---:|---|
+| `baseline_whisper_small` | `dfaf3a564bbc` | `0.2400` | `0.0950` | — | `0.1400` | `0` | Zero-shot baseline |
+| `plus_lora_r8` | `d0d3fc700fce` | `0.1720` | `0.0610` | — | `0.1420` | `1,572,864` | `+LoRA r=8` *(only change)* |
 
 ```bash
 uv run python labs/part_04/chapter_19_repro.py --demo
 ```
 
+Copy [`docs/chapter_19_report_template.md`](../chapter_19_report_template.md) for any fine-tuning, TTS, or streaming study!
+
+<!-- level:intermediate:end -->
+
+<div class="level-teaser" data-teaser-for="advanced">
+  <span><strong>Want the leakage fraction math, canonical JSON sorting rationale, and GPU determinism trade-offs?</strong> Switch to the Advanced path.</span>
+  <button class="level-jump-btn" type="button" data-jump-level="advanced">Open Advanced →</button>
+</div>
+
+<!-- level:advanced:start -->
+
+## 2. Advanced Path — Leakage Math, Canonical JSON & GPU Determinism
+
+- **Speaker-Disjoint vs. Utterance-Random Leakage (`4` speakers × `5` clips = `20` utterances):**
+  - **Random `80/20` clip split:** Places `~1` clip from each speaker into test while leaving their other `4` clips in train $\implies$ **`100%` test-speaker identity leakage**!
+  - **Speaker-Disjoint `75/25` split:** Holds out speaker `S3` (`5` clips) entirely for test $\implies$ **`0%` speaker overlap**, measuring real unseen-voice generalization.
+- **5 Classic Speech Research Traps:** (1) Speaker leakage, (2) mismatched text normalizers, (3) cherry-picked audio demos, (4) multi-change "kitchen-sink" ablations, (5) unverified checkpoint language manifests (`Ch. 8`).
+- **Controlled Repeatability vs. Hardware Determinism:** Setting `torch.use_deterministic_algorithms(True, warn_only=True)` avoids crashing on non-deterministic GPU/MPS ops (`atomicAdd` scatter) while still surfacing warnings loudly!
+
+<details class="quiz-answer">
+<summary>Engineering Note — Why Canonical Key Sorting Matters Before Hashing Config Manifests</summary>
+<div class="quiz-answer-body">
+<p>Two semantically identical Python dictionaries constructed in different insertion orders (e.g., loading YAML vs. overriding CLI flags) serialize to different raw strings unless keys are sorted. Calling <code>json.dumps(asdict(self), sort_keys=True, indent=2)</code> guarantees bit-identical UTF-8 bytes before SHA-256 hashing so repeated reproductions match <code>config_hash()</code> cleanly across machines.</p>
+</div>
+</details>
+
+<!-- level:advanced:end -->
+
 ---
 
-## 5. Guided Exercises
+## 3. Real-World Applications & Where This Connects Next
 
-1. **Config Hash Sensitivity:** Create two `ExperimentConfig` objects differing only by `lora_rank` (`8` vs `16`) and confirm `config_hash()` yields completely distinct SHA-256 digests, whereas serialized `from_json(to_json())` round-trips identically.
-2. **Determinism Verification Check:** Pass a synthetic forward-pass + LoRA initialization function into `verify_reproducibility` and verify repeated draws match within `atol=1e-6` under locked seeds.
-3. **Draft a Mini Report:** Export a 3-row Markdown table (`Baseline` $\to$ `+SpecAugment` $\to$ `+LoRA r=8`) using `format_ablation_markdown_table` and fill one full ablation section in `chapter_19_report_template.md`.
+<div class="use-case-grid">
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Team Science</div>
+    <strong>Auditable Fine-Tuning</strong>
+    Compare LoRA ranks, SpecAugment widths, and beam weights on locked `en`/`hi`/`te` splits.
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Model Governance</div>
+    <strong>Versioned Checkpoints &amp; Licenses</strong>
+    Pair SHA-256 manifests with dataset licenses (`CC-BY-4.0`) and consent attestations (`Ch. 15`).
+  </div>
+  <div class="use-case-card">
+    <div class="use-case-eyebrow">Next Step (Ch. 20)</div>
+    <strong>Full Capstone Assembly</strong>
+    Put Parts I–V together into one measured, quantized, observable Voice AI pipeline!
+  </div>
+</div>
+
+---
+
+## 4. Key Terms Glossary
+
+<dl class="glossary-grid">
+  <div class="glossary-card"><dt>Speaker-Disjoint Split</dt><dd>Partitioning train/dev/test by <code>speaker_id</code> so test voices are truly unseen.</dd></div>
+  <div class="glossary-card"><dt><code>ExperimentConfig</code> Hash</dt><dd>12-char SHA-256 digest of canonically sorted JSON settings identifying every run.</dd></div>
+  <div class="glossary-card"><dt>Controlled Ablation</dt><dd>Changing exactly one hypothesis variable between baseline and candidate runs.</dd></div>
+  <div class="glossary-card"><dt>Lockfile Pinning</dt><dd>Recording exact <code>uv.lock</code> hash and git commit so library upgrades never drift results silently.</dd></div>
+  <div class="glossary-card"><dt>Determinism (<code>warn_only</code>)</dt><dd>Locking RNGs &amp; deterministic ops while warning on unavoidable GPU/MPS scatter jitter.</dd></div>
+  <div class="glossary-card"><dt>Report Template</dt><dd>Reusable Markdown report pairing hashes, metrics, bootstrap CIs, and failure utterances.</dd></div>
+</dl>
+
+---
+
+## 5. Guided Exercises (Beginner · Intermediate · Advanced)
+
+1. <span class="tier-badge tier-beginner">Beginner</span> **Fill the Checklist:** Open [`chapter_19_report_template.md`](../chapter_19_report_template.md) and write one falsifiable hypothesis for improving Telugu ASR without hurting English.
+2. <span class="tier-badge tier-intermediate">Intermediate</span> **Hash Sensitivity Check:** Construct `ExperimentConfig` with `lora_rank=8` vs `16` and confirm `config_hash()` changes while `from_json(to_json())` round-trips identically.
+3. <span class="tier-badge tier-intermediate">Intermediate</span> **Determinism Audit:** Run `verify_reproducibility` on a synthetic LoRA initialization function (`atol=1e-6`).
+4. <span class="tier-badge tier-advanced">Advanced</span> **3-Row Ablation Table:** Export `Baseline → +SpecAugment → +LoRA r=8` using `format_ablation_markdown_table` paired with `Ch. 17` bootstrap CIs.
 
 ---
 
 ## 6. Self-Check Quiz (10 Questions With Worked Answers)
 
 1. **Q:** Why does naive utterance-level random splitting ruin evaluation validity on small multi-speaker datasets?  
-   **A:** The same speaker's voice timbre and room acoustics appear in both `train` and `test`, rewarding speaker memorization instead of unseen-speaker generalization. Split strictly by `speaker_id`.
-2. **Q:** Why hash `ExperimentConfig` with SHA-256 rather than saving only model filenames like `model_best_v2.pt`?  
-   **A:** Filenames omit learning rate, seed, Unicode policy, and data split filters; hashing canonical sorted JSON detects even tiny hyperparameter drift automatically.
-3. **Q:** What happens when two experiments change both text normalizers *and* learning rate simultaneously?  
-   **A:** Observed WER/CER shifts become confounded—it is impossible to attribute gains to optimization versus scoring string transformations.
-4. **Q:** Why run a baseline benchmark *before* adding LoRA adapters, beam search, or neural vocoder tweaks?  
-   **A:** Without an unadapted baseline on exact test splits and normalizers, you cannot measure whether fine-tuning actually beat the stock checkpoint—or broke an existing language via catastrophic forgetting.
-5. **Q:** Why verify `datasets` loading kwargs (`revision="refs/convert/parquet"` for `google/fleurs`) inside experiment manifests?  
-   **A:** `datasets>=4.0` deprecated custom loading scripts; documenting exact revision tags guarantees other researchers can load identical Parquet data shards years later.
-6. **Q:** What makes failure-case qualitative error inspection just as valuable as aggregate CER tables?  
-   **A:** Inspecting concrete errors distinguishes fixable frontend/text issues (e.g., `NFD` vs. `NFC` mismatch or missing Telugu retroflex rules) from acoustic noise or capacity limits.
-7. **Q:** Why can deterministic GPU kernels slightly slow throughput compared to default kernels?  
-   **A:** Deterministic reduction trees forbid non-associative parallel `atomicAdd` scheduling on GPUs, trading slight throughput overhead during reproducibility verification runs for exact repeatability.
-8. **Q:** What ethical and licensing field must accompany datasets like **IndicVoices-R** or **Common Voice (Mozilla Data Collective)** inside reproduction reports?  
-   **A:** Dataset license (`CC-BY-4.0`, MDC terms), gated approval status, and explicit speaker-consent / non-re-identification compliance notes (`Ch. 15`, `Part V`).
-9. **Q:** *(Calculation — Leakage Fraction)* A corpus contains `4` speakers (`5` utterances each, `20` total). If naive random splitting selects `1` utterance per speaker into test (`4` test, `16` train), what percentage of test clips share a seen training speaker? How does splitting `3` speakers vs `1` held-out speaker change that overlap?  
-   **A:** Naive utterance splitting leaves all `4` test clips sharing their speaker's `4` other utterances in training (**`100%` test-speaker leakage**), whereas speaker-disjoint splitting puts `S3` (`5` clips) solely in test (**`0%` speaker overlap**).
-10. **Q:** *(Calculation — Relative Error Reduction)* Applying LoRA `r = 8` drops WER from `0.2400` (`baseline`, `734d94a4345d`) to `0.1720` (`plus_lora_r8`, `ec2a8d35b839`) while increasing RTF from `0.1400` to `0.1420`. Compute exact `wer_delta`, `wer_rel_pct`, and `rtf_delta`.  
-    **A:** `wer_delta = 0.1720 - 0.2400 = -0.0680`; relative reduction is `(-0.0680 / 0.2400) * 100 = -28.33%`; latency ratio cost is `rtf_delta = +0.0020`.
+   **A:** The same speaker's voice and room acoustics appear in both `train` and `test`, rewarding memorization instead of generalization.
+2. **Q:** Why hash `ExperimentConfig` with SHA-256 rather than saving `model_best_v2.pt`?  
+   **A:** Filenames hide LR, seed, Unicode policy, and data splits; hashing sorted JSON detects even tiny drift automatically.
+3. **Q:** What happens when two experiments change both text normalizers *and* learning rate?  
+   **A:** Gains become confounded — you cannot tell optimization apart from scoring changes.
+4. **Q:** Why run a zero-shot baseline *before* LoRA fine-tuning?  
+   **A:** Without a baseline on identical splits/normalizers, you cannot measure improvement or catch catastrophic forgetting.
+5. **Q:** Why record `revision="refs/convert/parquet"` for `google/fleurs`?  
+   **A:** `datasets>=4.0` deprecated custom loading scripts; exact revisions guarantee identical Parquet shards years later.
+6. **Q:** Why inspect 3–5 concrete error utterances alongside aggregate CER tables?  
+   **A:** Separates fixable frontend bugs (`NFD` vs `NFC`, Telugu suffix rules) from acoustic noise or capacity limits.
+7. **Q:** Why can deterministic GPU kernels slightly slow throughput?  
+   **A:** Deterministic reductions forbid non-associative parallel `atomicAdd` scheduling on GPUs.
+8. **Q:** What licensing/ethical field belongs inside every reproduction report?  
+   **A:** Dataset license (`CC-BY-4.0`, MDC terms), gated status, and speaker-consent compliance (`Ch. 15`).
+9. **Q:** *(Calculation — Leakage Fraction)* `4` speakers × `5` clips (`20` total). Putting `1` clip per speaker in test (`4` test, `16` train) yields what test-speaker leakage percentage vs holding out `S3`?  
+   **A:** Random clip splitting yields **`100%` test-speaker leakage**; holding out `S3` yields **`0%` speaker overlap**.
+10. **Q:** *(Calculation — Relative Error Reduction)* Dropping WER from `0.2400` (`dfaf3a564bbc`) to `0.1720` (`d0d3fc700fce`) while RTF moves `0.1400 → 0.1420`. Compute `wer_delta`, `wer_rel_pct`, and `rtf_delta`.  
+    **A:** `wer_delta = -0.0680`, `wer_rel_pct = -28.33%`, `rtf_delta = +0.0020`.
 
 ---
 
-## 7. Verified Primary Sources
+> **Chapter Summary & Key Takeaways:**
+> - **Pin everything:** Speaker-disjoint splits, `NFC` policy, RNG seeds, `uv.lock`, git commit, and SHA-256 `ExperimentConfig` hashes.
+> - **Test honestly:** Change one knob per ablation and verify deltas with paired bootstrap CIs (`Ch. 17`).
+> - **Next step:** In **Chapter 20**, we assemble the **entire End-to-End Voice AI Capstone** uniting Parts I–V!
 
-- [Bootstrap estimates for confidence intervals in ASR evaluation (Bisani & Ney, 2004)](https://doi.org/10.1109/ICASSP.2004.1326009) — Statistical ablation verification (`bisani-bootstrap-2004`)
-- [LoRA: Low-Rank Adaptation (Hu et al., 2021)](https://arxiv.org/abs/2106.09685) — Parameter-efficient adaptation & reproducibility comparisons (`hu-lora-2021`)
-- [AI4Bharat IndicVoices-R](https://github.com/AI4Bharat/IndicVoices-R) · [Google FLEURS](https://huggingface.co/datasets/google/fleurs) · [Mozilla Data Collective](https://mozilladatacollective.com/) — Multilingual evaluation datasets & access terms (`indicvoices-r-repo`, `google-fleurs`, `mozilla-data-collective`)
+## 7. Further Reading & Verified Research Sources
+
+**Primary Papers & Multilingual Datasets:**
+- [Bisani & Ney (2004)](https://doi.org/10.1109/ICASSP.2004.1326009) (`bisani-bootstrap-2004`) · [LoRA (Hu et al., 2021)](https://arxiv.org/abs/2106.09685) (`hu-lora-2021`) · [AI4Bharat IndicVoices-R](https://github.com/AI4Bharat/IndicVoices-R) (`indicvoices-r-repo`) · [Google FLEURS](https://huggingface.co/datasets/google/fleurs) (`google-fleurs`) · [Mozilla Data Collective](https://mozilladatacollective.com/) (`mozilla-data-collective`)
